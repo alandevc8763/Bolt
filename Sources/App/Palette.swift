@@ -31,8 +31,9 @@ struct Palette: View {
             }
         }
         if !q.isEmpty {
-            var h = Host(name: "", kind: .command)
-            h.command = q
+            var typed = Host(name: "", kind: .command)
+            typed.command = q
+            let h = AWS.host(fromCommand: q) ?? typed
             let run = Item(id: "run", title: "執行 \(q)", detail: "在新分頁執行這條指令", symbol: "play.fill") { state.open(h) }
             let save = Item(id: "save", title: "存成主機…", detail: q, symbol: "plus") { state.editing = h }
             // Something with arguments is a command, not a search.
@@ -46,7 +47,7 @@ struct Palette: View {
         ZStack(alignment: .top) {
             UIColor.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: dismiss)
             VStack(spacing: 0) {
-                TextField("搜尋主機、片段與腳本,或輸入 gcloud compute ssh …", text: $query)
+                TextField("搜尋主機、片段與腳本,或貼上連線指令", text: $query)
                     .textFieldStyle(.plain).font(.title3).padding(14)
                     .focused($focused)
                     .onSubmit { pick(items) }

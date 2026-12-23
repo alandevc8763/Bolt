@@ -22,6 +22,7 @@ struct BoltApp: App {
                 Button("新增本機終端") { state.openLocal() }.keyboardShortcut("t")
                 Button("新增主機…") { state.editing = Host() }.keyboardShortcut("n")
                 Button("從 Google Cloud 匯入…") { state.showGCloudImport = true }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("從 AWS 匯入…") { state.showAWSImport = true }
                 Button("重新讀取 SSH config") { state.reloadSSHConfig() }
                 Divider()
                 Button("關閉窗格") { state.closePane() }.keyboardShortcut("w")

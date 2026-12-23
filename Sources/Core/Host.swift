@@ -3,13 +3,14 @@ import Foundation
 /// How a host is reached. Every kind resolves to a plain argv that runs in a PTY,
 /// so anything that works in a terminal works here.
 enum HostKind: String, Codable, CaseIterable, Identifiable {
-    case ssh, gcloud, telnet, serial, mainframe, command, local
+    case ssh, gcloud, aws, telnet, serial, mainframe, command, local
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .ssh: return "SSH"
         case .gcloud: return "gcloud"
+        case .aws: return "AWS SSM"
         case .telnet: return "Telnet"
         case .serial: return "序列埠"
         case .mainframe: return "大型主機(TN3270)"
@@ -18,10 +19,13 @@ enum HostKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    var canForward: Bool { self == .ssh || self == .gcloud || self == .aws }
+
     var symbol: String {
         switch self {
         case .ssh: return "server.rack"
         case .gcloud: return "cloud"
+        case .aws: return "cloud.fill"
         case .telnet: return "network"
         case .serial: return "cable.connector"
         case .mainframe: return "building.columns"
@@ -63,6 +67,11 @@ struct Host: Codable, Identifiable, Equatable {
     var route: GCloudRoute = .automatic
     var gcloudArgs = ""
 
+    /// AWS: `address` is the instance ID.
+    var profile = ""
+    var region = ""
+    var awsArgs = ""
+
     /// Full shell command line, used by `.command`.
     var command = ""
     /// Command to run on the remote side after login (ssh / gcloud).
@@ -101,6 +110,9 @@ struct Host: Codable, Identifiable, Equatable {
         zone = try s(.zone)
         route = try c.decodeIfPresent(GCloudRoute.self, forKey: .route) ?? .automatic
         gcloudArgs = try s(.gcloudArgs)
+        profile = try s(.profile)
+        region = try s(.region)
+        awsArgs = try s(.awsArgs)
         command = try s(.command)
         remoteCommand = try s(.remoteCommand)
         serial = try c.decodeIfPresent(SerialSettings.self, forKey: .serial) ?? SerialSettings()
@@ -120,6 +132,7 @@ struct Host: Codable, Identifiable, Equatable {
         switch kind {
         case .ssh: return (user.isEmpty ? "" : user + "@") + address + (port.isEmpty ? "" : ":" + port)
         case .gcloud: return [project, zone].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .aws: return [profile, region].filter { !$0.isEmpty }.joined(separator: " · ")
         case .telnet, .mainframe: return address + (port.isEmpty ? "" : ":" + port)
         case .serial: return address.replacingOccurrences(of: "/dev/cu.", with: "") + " · " + serial.summary
         case .command: return command
@@ -128,7 +141,7 @@ struct Host: Codable, Identifiable, Equatable {
     }
 
     func matches(_ query: String) -> Bool {
-        let haystack = [name, group, address, user, project, zone, command, kind.label].joined(separator: " ")
+        let haystack = [name, group, address, user, project, zone, profile, region, command, kind.label].joined(separator: " ")
         return query.split(separator: " ").allSatisfy { haystack.localizedCaseInsensitiveContains($0) }
     }
 }

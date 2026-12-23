@@ -141,9 +141,10 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         retry = nil
         if case .ended = state { recorder?.note("重新連線") }
         view.resetRecent()
+        view.keepsRecent = forward != nil || host.kind == .aws
         state = .starting
         view.isEnded = false
-        view.marker = forward == nil ? nil : Forward.readyMarker
+        view.marker = forward == nil ? nil : host.kind == .aws ? AWS.forwardReady : Forward.readyMarker
         forwardIsUp = false
         lastOutput = ""
         ShellEnvironment.shared.whenReady { [weak self] env in
@@ -156,6 +157,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                     : ShellEnvironment.find(launch.program, in: env)
                 guard let path = found else {
                     if launch.program == "c3270" { throw LaunchError("大型主機連線需要 c3270。請先在終端機執行 brew install x3270。") }
+                    if launch.program == "aws" { throw LaunchError(AWS.missing) }
                     throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。")
                 }
                 self.runLoginScript()
@@ -215,23 +217,30 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             // Let the last output reach the log and script first.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 runner?.sessionEnded()
-                if self?.isLive == false { self?.recorder?.note(reason) }
+                guard let self, !self.isLive else { return }
+                self.recorder?.note(reason)
+                if let hint = self.hint(exitCode) { self.state = .ended(hint) }
             }
             return
         }
         // The exit event can overtake the last bytes of output, which hold the error.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self, !self.isLive else { return }
-            self.lastOutput = String(decoding: self.view.terminal.getBufferAsData(), as: UTF8.self)
+            self.lastOutput = self.hint(exitCode) ?? String(decoding: self.view.terminal.getBufferAsData(), as: UTF8.self)
                 .components(separatedBy: .newlines).map(\.trimmed)
                 .last { !$0.isEmpty && $0 != Forward.readyMarker } ?? ""
             guard forward.autoReconnect, !self.closed,
-                  let delay = self.reconnect.nextDelay(exitCode: exitCode, output: self.view.recentText) else { return }
+                  let delay = self.reconnect.nextDelay(exitCode: exitCode, output: self.view.recentText,
+                                                            cleanExitIsDrop: self.host.kind == .aws) else { return }
             self.state = .waiting("已斷線,\(Int(delay)) 秒後重連")
             let work = DispatchWorkItem { [weak self] in self?.start() }
             self.retry = work
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         }
+    }
+
+    private func hint(_ exitCode: Int32?) -> String? {
+        host.kind == .aws && (exitCode ?? 0) != 0 ? AWS.hint(for: view.recentText) : nil
     }
 
     @discardableResult
@@ -304,14 +313,13 @@ final class BoltTerminalView: LocalProcessTerminalView {
     var onData: ((ArraySlice<UInt8>) -> Void)?
     /// The end of the output since the process started; kept for forwards only.
     private var recent: [UInt8] = []
-    private var keepsRecent = false
+    var keepsRecent = false
     var recentText: String { String(decoding: recent, as: UTF8.self) }
     func resetRecent() { recent = [] }
 
     override func dataReceived(slice: ArraySlice<UInt8>) {
         super.dataReceived(slice: slice)
         onData?(slice)
-        if marker != nil { keepsRecent = true }
         guard keepsRecent else { return }
         recent = Array((recent + slice).suffix(4096))
         if let marker, recentText.contains(marker) {

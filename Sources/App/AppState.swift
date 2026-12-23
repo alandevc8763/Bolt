@@ -58,6 +58,7 @@ final class AppState: ObservableObject {
     @Published var selectedTab: UUID?
     @Published var showPalette = false
     @Published var showGCloudImport = false
+    @Published var showAWSImport = false
     @Published var editing: Host?
     @Published var errorMessage: String?
     @Published private(set) var snippets: [Snippet] = []
@@ -248,7 +249,7 @@ final class AppState: ObservableObject {
     }
 
     var forwardableHosts: [(ref: HostRef, name: String)] {
-        groups.flatMap(\.hosts).filter { $0.kind == .ssh || $0.kind == .gcloud }.map { (.saved($0.id), $0.displayName) }
+        groups.flatMap(\.hosts).filter { $0.kind.canForward }.map { (.saved($0.id), $0.displayName) }
             + sshEntries.map { (.sshConfig($0.alias), $0.alias + "(SSH config)") }
     }
 
@@ -305,8 +306,9 @@ final class AppState: ObservableObject {
 
     /// Adds discovered VMs, skipping ones already saved.
     func add(_ new: [Host]) {
-        let known = Set(hosts.filter { $0.kind == .gcloud }.map { [$0.project, $0.zone, $0.address] })
-        hosts += new.filter { !known.contains([$0.project, $0.zone, $0.address]) }
+        func key(_ h: Host) -> [String] { [h.kind.rawValue, h.project, h.zone, h.profile, h.region, h.address] }
+        let known = Set(hosts.map(key))
+        hosts += new.filter { !known.contains(key($0)) }
         save()
     }
 

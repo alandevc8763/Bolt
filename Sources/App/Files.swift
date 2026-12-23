@@ -261,7 +261,7 @@ struct FilesPanel: View {
                         Button("連線") { state.openFiles() }.buttonStyle(.borderedProminent)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else { PanelEmpty(text: "檔案傳輸只支援\nSSH 和 gcloud 連線。") }
+            } else { PanelEmpty(text: "檔案傳輸只支援\nSSH 和 gcloud 連線。" + (host.kind == .aws ? "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。" : "") + "") }
         } else { PanelEmpty(text: "先開啟一個 SSH 或\ngcloud 連線。") }
     }
 }

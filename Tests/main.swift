@@ -360,6 +360,30 @@ check(problem { try refused.client.start() } != nil, "failed login"); untilEnded
 check(ended == .some("u@h: Permission denied (publickey)."), "failed login shows ssh's own message: \(String(describing: ended))")
 
 
+// AWS SSM
+let userCommand = "aws ssm start-session --target i-0123456789abcdef0 --region ap-northeast-1 --profile team-mfa"
+let ssm = AWS.host(fromCommand: userCommand)!
+check(ssm.kind == .aws && ssm.address == "i-0123456789abcdef0" && ssm.region == "ap-northeast-1" && ssm.profile == "team-mfa" && ssm.awsArgs.isEmpty, "pasted ssm command becomes a host")
+check((try? Launch.resolve(ssm, shell: "/bin/zsh"))?.preview == userCommand, "ssm launch equals the pasted command")
+let ssm2 = AWS.host(fromCommand: "/usr/local/bin/aws --profile=p ssm start-session --document-name D --parameters '{\"a\":[\"b c\"]}' --target=mi-1 --debug")
+check(ssm2?.profile == "p" && ssm2?.address == "mi-1" && ssm2.flatMap { try? AWS.arguments(for: $0, forward: nil) } == ["ssm", "start-session", "--target", "mi-1", "--profile", "p", "--document-name", "D", "--parameters", "{\"a\":[\"b c\"]}", "--debug"], "pasted ssm options survive: \(String(describing: ssm2?.awsArgs))")
+check(["aws s3 ls", "aws ssm start-session", "aws ssm start-session --target", "aws ssm start-session --target i-1 | tee x", "aws ssm terminate-session --target i-1", "AWS_PROFILE=x aws ssm start-session --target i-1", "ssh h"].allSatisfy { AWS.host(fromCommand: $0) == nil }, "other aws commands stay commands")
+check(args { $0.kind = .aws; $0.address = "i-1"; $0.remoteCommand = "bash -l \"x\"" } == ["aws", "ssm", "start-session", "--target", "i-1", "--document-name", "AWS-StartInteractiveCommand", "--parameters", #"{"command":["bash -l \"x\""]}"#], "ssm command")
+check(args { $0.kind = .aws } == nil && args { $0.kind = .aws; $0.address = "--x" } == nil && args { $0.kind = .aws; $0.address = "i-1"; $0.region = "-r" } == nil && args { $0.kind = .aws; $0.address = "i-1"; $0.profile = "--p" } == nil, "ssm rejects option injection")
+func ssmForward(_ edit: (inout Forward) -> Void) -> [String]? {
+    var f = Forward(); f.listenPort = "15432"; f.targetPort = "5432"; edit(&f)
+    return (try? Launch.resolve(ssm, shell: "", forward: f)).map { Array($0.args.suffix(4)) }
+}
+check(ssmForward { _ in } == ["--document-name", "AWS-StartPortForwardingSession", "--parameters", #"{"localPortNumber":["15432"],"portNumber":["5432"]}"#], "ssm forward")
+check(ssmForward { $0.targetHost = "db.internal" } == ["--document-name", "AWS-StartPortForwardingSessionToRemoteHost", "--parameters", #"{"host":["db.internal"],"localPortNumber":["15432"],"portNumber":["5432"]}"#], "ssm forward to another host")
+check(ssmForward { $0.kind = .dynamic } == nil && ssmForward { $0.kind = .remote } == nil && ssmForward { $0.bindAddress = "0.0.0.0" } == nil && ssmForward { $0.targetPort = "x" } == nil, "ssm forward limits")
+let found = try! AWS.parse(Data(#"{"InstanceInformationList":[{"InstanceId":"i-2","PingStatus":"ConnectionLost","ComputerName":"ip-10"},{"InstanceId":"i-1","PingStatus":"Online","PlatformName":"Amazon Linux"},{"InstanceId":"i-3","PingStatus":"Online"}]}"#.utf8), names: Data(#"[{"id":"i-1","name":"broker"},{"id":"i-3","name":null}]"#.utf8))
+check(found.map(\.name) == ["broker", "i-3", "ip-10"] && found.map(\.isOnline) == [true, true, false], "ssm instances")
+check((try? AWS.parse(Data(#"{"InstanceInformationList":[]}"#.utf8), names: nil)) == [], "no ssm instances, no names")
+check(AWS.hint(for: "An error occurred (ExpiredTokenException) when calling the StartSession operation: The security token included in the request is expired")?.contains("過期") == true && AWS.hint(for: "Exiting session") == nil, "ssm error hints")
+var idle = ReconnectPolicy(); idle.connected()
+check(idle.nextDelay(exitCode: 0, output: "timed out due to inactivity") == nil && idle.nextDelay(exitCode: 0, output: "timed out due to inactivity", cleanExitIsDrop: true) == 2 && idle.nextDelay(exitCode: 254, output: "ExpiredTokenException", cleanExitIsDrop: true) == nil, "ssm idle timeout reconnects, expired login does not")
+
 // Highlighting
 func marks(_ s: String, _ rules: [HighlightRule] = HighlightRule.defaults) -> [String] {
     Highlighter(rules).spans(in: s).sorted { $0.range.location < $1.range.location }.map { "\((s as NSString).substring(with: $0.range)):\($0.color.label)" }

@@ -11,9 +11,10 @@ struct ReconnectPolicy {
     /// The network came back or the Mac woke up, so earlier failures say little.
     mutating func conditionsChanged() { attempts = 0 }
 
-    /// Seconds until the next attempt, or nil to give up.
-    mutating func nextDelay(exitCode: Int32?, output: String) -> TimeInterval? {
-        guard hasWorked, exitCode != 0, !Self.needsUser(output) else { return nil }
+    /// Seconds until the next attempt, or nil to give up. AWS ends idle sessions with exit code 0,
+    /// so there a clean exit counts as a drop too.
+    mutating func nextDelay(exitCode: Int32?, output: String, cleanExitIsDrop: Bool = false) -> TimeInterval? {
+        guard hasWorked, exitCode != 0 || cleanExitIsDrop, !Self.needsUser(output) else { return nil }
         defer { attempts += 1 }
         return Self.delays[min(attempts, Self.delays.count - 1)]
     }
@@ -21,6 +22,7 @@ struct ReconnectPolicy {
     /// Repeating these cannot succeed, and repeated logins can get an account locked.
     static func needsUser(_ output: String) -> Bool {
         ["Permission denied", "Host key verification failed", "REMOTE HOST IDENTIFICATION HAS CHANGED",
-         "Too many authentication failures", "gcloud auth login"].contains { output.localizedCaseInsensitiveContains($0) }
+         "Too many authentication failures", "gcloud auth login",
+         "ExpiredToken", "Token has expired", "token included in the request is", "aws sso login", "AccessDenied", "Unable to locate credentials"].contains { output.localizedCaseInsensitiveContains($0) }
     }
 }

@@ -41,37 +41,7 @@ enum GCloud {
     }
 
     private static func run(_ args: [String]) async throws -> Data {
-        try await withCheckedThrowingContinuation { cont in
-            DispatchQueue.global(qos: .userInitiated).async {
-                cont.resume(with: Result { try runSync(args) })
-            }
-        }
-    }
-
-    private static func runSync(_ args: [String]) throws -> Data {
-        var env = ShellEnvironment.shared.wait()
-        guard let gcloud = ShellEnvironment.find("gcloud", in: env) else {
-            throw LaunchError("找不到 gcloud。請先安裝 Google Cloud CLI,並確認終端機裡可以執行。")
-        }
-        env["CLOUDSDK_CORE_DISABLE_PROMPTS"] = "1"
-        let p = Process(), out = Pipe(), err = Pipe()
-        p.executableURL = URL(fileURLWithPath: gcloud)
-        p.arguments = args
-        p.environment = env
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = out
-        p.standardError = err
-        try p.run()
-        // Drain stderr concurrently so neither pipe can fill up and stall gcloud.
-        var errData = Data()
-        let g = DispatchGroup()
-        DispatchQueue.global().async(group: g) { errData = err.fileHandleForReading.readDataToEndOfFile() }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        g.wait(); p.waitUntilExit()
-        guard p.terminationStatus == 0 else {
-            let text = String(decoding: errData, as: UTF8.self).trimmed
-            throw LaunchError(text.isEmpty ? "gcloud 執行失敗(\(p.terminationStatus))" : text)
-        }
-        return data
+        try await CommandLineTool.run("gcloud", args, environment: ["CLOUDSDK_CORE_DISABLE_PROMPTS": "1"],
+                                      missing: "找不到 gcloud。請先安裝 Google Cloud CLI,並確認終端機裡可以執行。")
     }
 }

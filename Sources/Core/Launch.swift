@@ -11,8 +11,8 @@ struct Launch: Hashable {
 
     /// With `forward`, the connection only carries that port forward and runs no shell.
     static func resolve(_ host: Host, shell: String, forward: Forward? = nil) throws -> Launch {
-        if forward != nil, host.kind != .ssh, host.kind != .gcloud {
-            throw LaunchError("只有 SSH 和 gcloud 主機可以做轉發")
+        if forward != nil, !host.kind.canForward {
+            throw LaunchError("只有 SSH、gcloud 和 AWS SSM 主機可以做轉發")
         }
         switch host.kind {
         case .local:
@@ -23,6 +23,9 @@ struct Launch: Hashable {
             guard !line.isEmpty else { throw LaunchError("請輸入要執行的指令") }
             // Login + interactive so the user's PATH, aliases and functions apply.
             return Launch(program: shell, args: ["-l", "-i", "-c", line])
+
+        case .aws:
+            return Launch(program: "aws", args: try AWS.arguments(for: host, forward: forward))
 
         case .telnet:
             let address = try target(host, what: "主機位址", withUser: false)

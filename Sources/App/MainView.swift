@@ -39,6 +39,7 @@ struct MainView: View {
         .overlay { if state.showPalette { Palette() } }
         .sheet(item: $state.editing) { HostEditor(host: $0) }
         .sheet(isPresented: $state.showGCloudImport) { GCloudImport() }
+        .sheet(isPresented: $state.showAWSImport) { AWSImport() }
         .alert("發生問題", isPresented: Binding(get: { state.errorMessage != nil }, set: { if !$0 { state.errorMessage = nil } })) {
             Button("好") {}
         } message: { Text(state.errorMessage ?? "") }
@@ -88,7 +89,10 @@ struct Sidebar: View {
             HStack {
                 Button { state.editing = Host() } label: { Label("新增主機", systemImage: "plus") }
                 Spacer()
-                Button { state.showGCloudImport = true } label: { Label("匯入 GCP", systemImage: "cloud") }
+                Menu {
+                    Button("Google Cloud…") { state.showGCloudImport = true }
+                    Button("AWS…") { state.showAWSImport = true }
+                } label: { Label("匯入", systemImage: "cloud") }.menuStyle(.borderlessButton).fixedSize()
             }
             .buttonStyle(.borderless).padding(10).background(.bar)
         }
@@ -278,6 +282,7 @@ struct EmptyState: View {
             HStack {
                 Button("新增主機") { state.editing = Host() }
                 Button("匯入 GCP") { state.showGCloudImport = true }
+                Button("匯入 AWS") { state.showAWSImport = true }
                 Button("本機終端 ⌘T") { state.openLocal() }
             }
         }

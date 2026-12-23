@@ -22,6 +22,7 @@ struct HostEditor: View {
                 switch host.kind {
                 case .ssh: ssh
                 case .gcloud: gcloud
+                case .aws: aws
                 case .command:
                     Section {
                         TextField("指令", text: $host.command, prompt: Text("gcloud compute ssh my-vm --tunnel-through-iap"), axis: .vertical)
@@ -128,6 +129,18 @@ struct HostEditor: View {
             TextField("gcloud 參數", text: $host.gcloudArgs, prompt: Text("--ssh-key-expire-after=1h"))
         }
         advanced
+    }
+
+    @ViewBuilder private var aws: some View {
+        Section("AWS Systems Manager") {
+            TextField("執行個體 ID", text: $host.address, prompt: Text("i-0123456789abcdef0"))
+            TextField("區域", text: $host.region, prompt: Text("profile 的預設區域"))
+            TextField("Profile", text: $host.profile, prompt: Text("default"))
+        }
+        Section("進階") {
+            TextField("登入後執行", text: $host.remoteCommand, prompt: Text("bash -l"))
+            TextField("aws 參數", text: $host.awsArgs, prompt: Text("選填"))
+        }
     }
 
     private var advanced: some View {

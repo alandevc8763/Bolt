@@ -23,6 +23,7 @@
 |---|---|
 | SSH | 呼叫系統的 `ssh`。`~/.ssh/config` 的主機會自動列出,`ProxyCommand`、`Match`、agent 全部照常運作 |
 | gcloud | `gcloud compute ssh`,可選 IAP 或內部 IP,也能從專案匯入 VM |
+| AWS SSM | `aws ssm start-session`,可選 profile 與區域,也能匯入執行個體 |
 | Telnet | 內建,支援視窗大小、終端類型與 Break。沒有加密,只用在信任的網路 |
 | 序列埠 | USB 轉序列線等裝置,可設鮑率、同位檢查、流量控制與 Enter 送出的字元 |
 | 大型主機 | TN3270,需要先安裝 `c3270`:`brew install x3270` |
@@ -109,6 +110,23 @@ sendLine(askPassword("設備密碼"));
 `~/Library/Application Support/Bolt/Scripts/`,是明文,請不要把密碼寫進去。
 JavaScript 若有完全沒呼叫上述函式的無窮迴圈,無法用「停止」中斷;Python 和 Shell 可以。
 
+## AWS SSM
+
+需要 [AWS CLI](https://aws.amazon.com/cli/) 和 Session Manager plugin(`brew install --cask session-manager-plugin`)。
+
+- 在 ⌘K 貼上 `aws ssm start-session --target i-… --region … --profile …` 就能連線;選「存成主機…」會自動填好各欄位。
+- 「檔案 → 從 AWS 匯入…」列出 Systems Manager 管理的執行個體,需要 `ssm:DescribeInstanceInformation` 權限。有 `ec2:DescribeInstances` 時會顯示 Name 標籤。
+- 轉發的目標可以是執行個體本身,也可以是它連得到的其他主機,例如 RDS。閒置逾時斷線後會自動重連。
+- 登入後預設是 `sh`,想用 bash 就在「登入後執行」填 `bash -l`。
+- 憑證過期時會直接提示,Bolt 不會保存或更新 AWS 憑證。
+
+SSM 本身不能傳檔案。執行個體有開 sshd 而且你有金鑰時,可以在 `~/.ssh/config` 加上下面的設定,再於 ⌘K 輸入 `ssh ec2-user@i-…`,檔案面板就能用:
+
+```
+Host i-* mi-*
+    ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile my-profile --region ap-northeast-1
+```
+
 ## 外觀與標色
 
 ⌘, 開啟設定,變更會立即套用到所有開啟中的終端。
@@ -135,7 +153,7 @@ JavaScript 若有完全沒呼叫上述函式的無窮迴圈,無法用「停止�
 
 ## Port forwarding
 
-⌘⇧F 開啟側面板,支援本機(`-L`)、遠端(`-R`)和 SOCKS5(`-D`)轉發,可經由 SSH、gcloud 或 SSH config 主機。
+⌘⇧F 開啟側面板,支援本機(`-L`)、遠端(`-R`)和 SOCKS5(`-D`)轉發,可經由 SSH、gcloud 或 SSH config 主機。AWS SSM 主機只支援本機(`-L`)轉發。
 每條轉發是獨立的背景連線,不需要另外開分頁。需要輸入密碼或確認主機金鑰時,按「顯示終端」。
 曾經成功的轉發斷線後會自動重連(間隔 2、5、10、30、60 秒,網路恢復或電腦喚醒時立刻重試)。登入被拒或
 主機金鑰不符時會停下來等你處理。Bolt 啟動時不會自動開始轉發。

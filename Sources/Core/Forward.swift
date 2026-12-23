@@ -85,7 +85,7 @@ struct Forward: Codable, Identifiable, Equatable {
                 "-o", "PermitLocalCommand=yes", "-o", "LocalCommand=echo " + Self.readyMarker]
     }
 
-    private static func port(_ s: String, _ what: String) throws -> String {
+    static func port(_ s: String, _ what: String) throws -> String {
         guard let n = Int(s.trimmed), (1...65535).contains(n) else { throw LaunchError("\(what)必須是 1–65535") }
         return String(n)
     }
