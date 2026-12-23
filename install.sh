@@ -62,7 +62,7 @@ main() {
   done
   [[ $digest == sha256:* ]] || fail "release $VERSION has no verifiable download" "$VERSION 版沒有可以驗證的下載檔"
 
-  say "Downloading Bolt $VERSION…" "正在下載 Bolt $VERSION…"
+  say "Downloading Bolt ${VERSION}…" "正在下載 Bolt ${VERSION}…"
   curl -fsSL "https://github.com/$REPO/releases/download/v$VERSION/$name" -o "$WORK/bolt.zip" || fail "download failed" "下載失敗"
   [[ $(shasum -a 256 "$WORK/bolt.zip" | cut -d' ' -f1) == "${digest#sha256:}" ]] || fail "the checksum does not match, nothing was installed" "校驗碼不符,沒有安裝"
   ditto -x -k "$WORK/bolt.zip" "$WORK/new"
