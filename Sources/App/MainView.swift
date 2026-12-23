@@ -199,10 +199,10 @@ struct SessionView: View {
             ScriptBar(session: session)
             if case .ended(let reason) = session.state {
                 HStack {
-                    Text(reason).lineLimit(3).help(L("You can also press Enter in the terminal to reconnect", "在終端按 Enter 也能重新連線"))
+                    Text(reason).lineLimit(3)
                     Spacer(minLength: 4)
-                    Button(L("Reconnect", "重新連線")) { session.start(); state.focusTerminal() }
-                    Button(L("Close", "關閉")) { state.close(session) }
+                    Button(L("Reconnect ⏎", "重新連線 ⏎")) { session.start(); state.focusTerminal() }
+                    Button(L("Close ⌘W", "關閉 ⌘W")) { state.close(session) }
                 }
                 .font(.callout).padding(10).background(.primary.opacity(0.08))
             }

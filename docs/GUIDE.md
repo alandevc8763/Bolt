@@ -26,7 +26,7 @@ You can also start a connection from the command line: `open -n -a /Applications
 | ⌘D / ⌘⇧D | Split right / down, using the same host |
 | ⌘] | Next pane |
 | ⌘⇧[ / ⌘⇧] / ⌘1–9 | Switch tabs |
-| ⌘W | Close the pane |
+| ⌘W | Close the pane, also after its connection ended |
 | ⌘F | Search the output |
 | ⌘⇧L | Start or stop recording |
 | ⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E | Snippets / scripts / forwarding / files panel |

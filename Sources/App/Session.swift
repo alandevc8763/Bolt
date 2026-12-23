@@ -226,6 +226,13 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         for pid in pids.prefix(Int(max(n, 0))) where pid > 1 && getsid(pid) == leader { kill(pid, SIGHUP) }
     }
 
+    /// Says below the last output, where the user is looking, what can be done now. Not part of the log.
+    private func showEnd(_ reason: String) {
+        let leave = view.terminal.isCurrentBufferAlternate ? "\u{1b}[?1049l" : ""
+        let keys = L("Enter: reconnect · ⌘W: close", "按 Enter 重新連線 · 按 ⌘W 關閉")
+        view.feed(text: leave + "\u{1b}[0m\u{1b}[?25h\r\n\u{1b}[33m[\(reason.components(separatedBy: .newlines)[0])]\u{1b}[0m \(keys)\r\n")
+    }
+
     private func end(_ reason: String, exitCode: Int32? = nil) {
         state = .ended(reason)
         stopSecrets()
@@ -239,6 +246,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                 guard let self, !self.isLive else { return }
                 self.recorder?.note(reason)
                 if let hint = self.hint(exitCode) { self.state = .ended(hint) }
+                self.showEnd(reason)
             }
             return
         }
