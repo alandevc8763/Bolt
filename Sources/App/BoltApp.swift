@@ -11,7 +11,7 @@ struct BoltApp: App {
             MainView()
                 .environmentObject(state)
                 .frame(minWidth: 760, minHeight: 460)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(Theme.current.isLight ? .light : .dark)
                 .tint(SwiftUI.Color(nsColor: Theme.accent))
         }
         .defaultSize(width: 1180, height: 740)
@@ -43,6 +43,7 @@ struct BoltApp: App {
                 Button("開始或停止記錄") { state.currentSession.map { $0.setRecording($0.recorder == nil) } }
                     .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(state.tabs.isEmpty)
                 Toggle("自動記錄新連線", isOn: state.$recordNewSessions)
+                Toggle("標色關鍵字", isOn: $state.highlighting).keyboardShortcut("h", modifiers: [.command, .shift])
                 Button("開啟紀錄資料夾") { state.openLogFolder() }
                 Divider()
                 Button("Snippets") { state.toggleTools(.snippets) }.keyboardShortcut("s", modifiers: [.command, .shift])
@@ -60,6 +61,16 @@ struct BoltApp: App {
                 Button("縮小文字") { state.changeFont(-1) }.keyboardShortcut("-")
                 Button("預設大小") { state.changeFont(nil) }.keyboardShortcut("0")
             }
+        }
+        settings
+    }
+
+    private var settings: some Scene {
+        Settings {
+            SettingsView()
+                .environmentObject(state)
+                .preferredColorScheme(Theme.current.isLight ? .light : .dark)
+                .tint(SwiftUI.Color(nsColor: Theme.accent))
         }
     }
 

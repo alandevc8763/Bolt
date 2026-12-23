@@ -20,13 +20,14 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     @Published private(set) var forwardIsUp = false
     @Published private(set) var lastOutput = ""
 
-    init(host: Host, fontSize: CGFloat, forward: Forward? = nil) {
+    init(host: Host, forward: Forward? = nil) {
         self.host = host
         self.forward = forward
         title = host.displayName
         view = BoltTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         super.init()
-        Theme.apply(to: view, fontSize: fontSize)
+        view.changeScrollback(10_000)
+        Theme.apply(to: view)
         view.processDelegate = self
         view.onMarker = { [weak self] in
             self?.forwardIsUp = true
@@ -279,7 +280,7 @@ extension Session: ScriptTerminal {
         let done = DispatchSemaphore(value: 0)
         var answer: String?
         DispatchQueue.main.async {
-            guard self.scriptName != nil, let window = self.view.window ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else {
+            guard self.scriptName != nil, let window = self.view.window ?? NSApp.boltWindow else {
                 done.signal(); return
             }
             self.question = askSheet(message, info: "腳本「\(self.scriptName ?? "")」· \(self.host.displayName)", field: (secret, initial), ok: "好", on: window) {
@@ -331,27 +332,5 @@ final class BoltTerminalView: LocalProcessTerminalView {
         let ok = super.becomeFirstResponder()
         if ok { DispatchQueue.main.async { [weak self] in self?.onFocus?() } }
         return ok
-    }
-}
-
-enum Theme {
-    static let background = NSColor(srgbRed: 0.075, green: 0.086, blue: 0.106, alpha: 1)
-    static let foreground = NSColor(srgbRed: 0.85, green: 0.87, blue: 0.90, alpha: 1)
-    static let accent = NSColor(srgbRed: 0.98, green: 0.76, blue: 0.27, alpha: 1)
-
-    private static let ansi: [UInt32] = [
-        0x2A2F3A, 0xF0717A, 0x8CCB7E, 0xE8BF6A, 0x6CA8F0, 0xC58AE8, 0x5CC4C9, 0xC9CED8,
-        0x6B7385, 0xFF8E95, 0xA8E09B, 0xFFD787, 0x8FC0FF, 0xDAA8F7, 0x80DDE2, 0xF4F6FA,
-    ]
-
-    static func apply(to view: TerminalView, fontSize: CGFloat) {
-        view.installColors(ansi.map {
-            Color(red: UInt16($0 >> 16 & 0xff) * 257, green: UInt16($0 >> 8 & 0xff) * 257, blue: UInt16($0 & 0xff) * 257)
-        })
-        view.nativeBackgroundColor = background
-        view.nativeForegroundColor = foreground
-        view.caretColor = accent
-        view.font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        view.changeScrollback(10_000)
     }
 }

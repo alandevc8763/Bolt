@@ -5,3 +5,5 @@ SwiftTerm v1.13.0 (commit in REVISION), macOS sources only. Changes made for Bol
 - Removed `iOS/` and `Documentation.docc/`.
 - `Apple/AppleTerminalView.swift`: cell width is rounded, not rounded up, to the pixel grid. Rounding up turned
   an 8.04 px glyph into a 9 px cell on 1x displays, which made text look letter-spaced.
+- `rowHighlighter` (declared in `Mac/MacTerminalView.swift`, used by `buildAttributedString` in
+  `Apple/AppleTerminalView.swift`): lets the app color keywords while a row is drawn.

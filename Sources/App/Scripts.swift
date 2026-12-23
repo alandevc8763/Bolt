@@ -62,7 +62,7 @@ struct ScriptEditor: View {
                 // Only an untouched template is replaced; written code never is.
                 if script.text == old.template { script.text = new.template }
             }
-            CodeEditor(text: $script.text).overlay(RoundedRectangle(cornerRadius: 5).stroke(.white.opacity(0.15)))
+            CodeEditor(text: $script.text).overlay(RoundedRectangle(cornerRadius: 5).stroke(.primary.opacity(0.15)))
             Text(script.language.help).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             if script.language != .javaScript {
                 Text("\(script.language.label) 腳本以你的帳號執行,能讀寫這台電腦上的檔案。只執行你信任的腳本。")
@@ -146,7 +146,7 @@ struct ScriptBar: View {
                     .defaultScrollAnchor(.bottom).frame(height: 140)
                 }
             }
-            .font(.callout).padding(10).background(.white.opacity(0.08))
+            .font(.callout).padding(10).background(.primary.opacity(0.08))
         }
     }
 

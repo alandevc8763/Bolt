@@ -69,7 +69,7 @@ struct Palette: View {
             }
             .frame(width: 580)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.primary.opacity(0.12)))
             .shadow(radius: 30).padding(.top, 70)
         }
         .onAppear { focused = true }
@@ -84,7 +84,7 @@ struct Palette: View {
             Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(selected ? UIColor.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(selected ? UIColor.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
     }
 

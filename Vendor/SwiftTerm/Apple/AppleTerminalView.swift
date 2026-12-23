@@ -577,6 +577,33 @@ extension TerminalView {
         }
     }
     
+    /// The highlight color of each column, or nil when the row has none.
+    private func highlightColors (line: BufferLine, cols: Int) -> [TTColor?]?
+    {
+        #if os(macOS)
+        guard let rowHighlighter else { return nil }
+        var text = "", columns: [Int] = [], end = 0, col = 0
+        while col < cols {
+            let ch = line[col]
+            let character = ch.code == 0 ? " " : terminal.getCharacter(for: ch)
+            text.append(character)
+            for _ in 0..<String(character).utf16.count { columns.append(col) }
+            if character != " " { end = text.utf16.count }
+            col += max(1, Int(ch.width))
+        }
+        guard end > 0 else { return nil }
+        let found = rowHighlighter(String(text.utf16.prefix(end)) ?? text)
+        guard !found.isEmpty else { return nil }
+        var result = [TTColor?](repeating: nil, count: cols)
+        for (range, color) in found {
+            for i in range.location..<min(range.location + range.length, columns.count) { result[columns[i]] = color }
+        }
+        return result
+        #else
+        return nil
+        #endif
+    }
+
     //
     // Given a line of text with attributes, returns column-aware segments that can be drawn later.
     //
@@ -598,6 +625,8 @@ extension TerminalView {
         var lastAttr: Attribute? = nil
         var lastHasUrl = false
         var lastIsSelected = false
+        let highlights = highlightColors(line: line, cols: cols)
+        var lastHighlight: TTColor? = nil
 
         func flushPending() {
             if !pendingText.isEmpty, let attrs = pendingAttrs {
@@ -634,17 +663,20 @@ extension TerminalView {
             let isSelected = isColumnSelected(selectionColumns, column: col, width: width)
 
             // Flush batch when attributes change
-            if attr != lastAttr || hasUrl != lastHasUrl || isSelected != lastIsSelected {
+            let highlight = attr.fg == .defaultColor && attr.style.isDisjoint(with: [.inverse, .invisible, .dim]) ? highlights?[col] : nil
+            if attr != lastAttr || hasUrl != lastHasUrl || isSelected != lastIsSelected || highlight !== lastHighlight {
                 flushPending()
+                lastHighlight = highlight
                 lastAttr = attr
                 lastHasUrl = hasUrl
                 lastIsSelected = isSelected
             }
 
             let currentAttributes: [NSAttributedString.Key: Any]
-            if isSelected {
+            if isSelected || highlight != nil {
                 var mutable = attributes
-                mutable[.selectionBackgroundColor] = selectedTextBackgroundColor
+                if isSelected { mutable[.selectionBackgroundColor] = selectedTextBackgroundColor }
+                if let highlight { mutable[.foregroundColor] = highlight }
                 currentAttributes = mutable
             } else {
                 currentAttributes = attributes

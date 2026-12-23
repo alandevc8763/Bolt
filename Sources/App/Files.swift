@@ -92,7 +92,7 @@ final class FileBrowser: ObservableObject {
         var answer: String?
         DispatchQueue.main.async { [self] in
             if case .notice(let text) = q { state = .connecting(text); done.signal(); return }
-            guard !closed, let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { done.signal(); return }
+            guard !closed, let window = NSApp.boltWindow else { done.signal(); return }
             let info = "檔案傳輸 · \(host.shortName)"
             let finish: (String?) -> Void = { answer = $0; self.question = nil; done.signal() }
             switch q {
@@ -161,7 +161,7 @@ final class FileBrowser: ObservableObject {
                 }
                 let conflicts = files.map(SFTPTransfer.remoteName).filter(existing.contains)
                 guard !conflicts.isEmpty else { startUpload(files, to: directory, replacing: []); return }
-                guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+                guard let window = NSApp.boltWindow else { return }
                 let alert = NSAlert()
                 alert.messageText = "遠端已有\(Self.title(conflicts))"
                 alert.informativeText = "\(host.shortName):\(directory.display)\n取代後無法復原。同名的資料夾會合併,裡面的同名檔案會被取代。"

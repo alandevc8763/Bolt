@@ -359,6 +359,34 @@ let refused = connectSFTP("/bin/sh", ["-c", "echo 'u@h: Permission denied (publi
 check(problem { try refused.client.start() } != nil, "failed login"); untilEnded()
 check(ended == .some("u@h: Permission denied (publickey)."), "failed login shows ssh's own message: \(String(describing: ended))")
 
+
+// Highlighting
+func marks(_ s: String, _ rules: [HighlightRule] = HighlightRule.defaults) -> [String] {
+    Highlighter(rules).spans(in: s).sorted { $0.range.location < $1.range.location }.map { "\((s as NSString).substring(with: $0.range)):\($0.color.label)" }
+}
+check(marks("ERROR: login failed from 10.0.0.1:22, retry ok") == ["ERROR:紅", "failed:紅", "10.0.0.1:22:青", "ok:綠"], "default highlights")
+check(marks("terrors mirrorerror_x okay token books").isEmpty, "whole words only")
+check(marks("連線逾時,發生錯誤error了 Timed Out") == ["逾時:黃", "錯誤:紅", "error:紅", "Timed Out:黃"], "highlights next to Chinese")
+check(marks("a👍 fail") == ["fail:紅"], "offsets after emoji")
+check(marks("a.b axb C++", [HighlightRule(pattern: "a.b, c++")]) == ["a.b:黃", "C++:黃"], "words are literal")
+check(marks("abcd", [HighlightRule(pattern: "bc", isRegex: true, color: .red), HighlightRule(pattern: "abcd", isRegex: true), HighlightRule(pattern: "d", isRegex: true)]) == ["bc:紅", "d:黃"], "earlier rules win")
+check(marks("x", [HighlightRule(pattern: "("), HighlightRule(pattern: "(", isRegex: true), HighlightRule(pattern: " , "), HighlightRule(pattern: "x*?", isRegex: true), HighlightRule(pattern: "x", isEnabled: false)]).isEmpty, "bad, empty and disabled rules are ignored")
+let evil = HighlightRule(pattern: "(a+)+$", isRegex: true), slowOne = Highlighter([evil, HighlightRule(pattern: "b")])
+began = Date()
+_ = slowOne.spans(in: String(repeating: "a", count: 60) + "! b")
+check(Date().timeIntervalSince(began) < 1 && slowOne.tooSlow == [evil.id] && slowOne.spans(in: "aa b").map(\.color) == [.yellow], "a runaway expression is stopped")
+let fast = Highlighter(HighlightRule.defaults); began = Date()
+for i in 0..<5000 { _ = fast.spans(in: "2026-12-23T09:58:\(i) INFO broker 10.0.0.\(i % 250) handled request \(i) with some ordinary words in the log line error") }
+let perRow = Date().timeIntervalSince(began) / 5000 * 1e6
+print("highlight: \(Int(perRow)) µs per new row"); check(perRow < 400, "highlighting is fast")
+check((try? JSONDecoder().decode([HighlightRule].self, from: JSONEncoder().encode(HighlightRule.defaults))) == HighlightRule.defaults, "rules round trip")
+for t in TerminalTheme.all {
+    let low = HighlightRule.Color.allCases.filter { TerminalTheme.contrast(t.highlight($0), t.background) < 2.7 }
+    check(t.ansi.count == 16 && TerminalTheme.contrast(t.foreground, t.background) >= 4.5 && low.isEmpty, "theme \(t.id) is readable: \(TerminalTheme.contrast(t.foreground, t.background)) \(low)")
+}
+check(TerminalTheme.all.filter { t in (1...15).contains { $0 != 8 && TerminalTheme.contrast(t.ansi[$0], t.background) < 1.9 } }.map(\.id).isEmpty, "no theme hides colored text")
+check(TerminalTheme.named("gone").id == "bolt", "unknown theme falls back")
+
 var pt = PlainText(); check("中\u{1b}]0;t\u{7}文\r\n".utf8.map { pt.feed([$0]) }.joined() == "中文\n", "plain text survives any chunk boundary")
 
 let sf = ScriptFolder(url: dir.appendingPathComponent("Scripts"))

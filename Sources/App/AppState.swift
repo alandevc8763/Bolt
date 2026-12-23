@@ -75,10 +75,22 @@ final class AppState: ObservableObject {
     @Published private(set) var browsers: [Launch: FileBrowser] = [:]
     /// Off by default: output can contain secrets.
     @AppStorage("recordNewSessions") var recordNewSessions = false
-    @AppStorage("fontSize") private var storedFontSize = 13.0
+    @AppStorage("fontSize") private(set) var fontSize = 13.0
+    /// PostScript name; empty means the system's monospaced font.
+    @AppStorage("fontName") private(set) var fontName = ""
+    @AppStorage("theme") private(set) var themeID = "bolt"
+    @AppStorage("highlighting") private var highlightingStored = true
+    var highlighting: Bool { get { highlightingStored } set { highlightingStored = newValue; applyAppearance() } }
+    @Published var highlightRules: [HighlightRule] = [] {
+        didSet { if highlightRules != oldValue, loaded { store(highlightRules, in: highlightFile); applyAppearance() } }
+    }
+    /// Rules that were stopped because they made drawing slow.
+    @Published private(set) var slowRules = Set<UUID>()
+    private var loaded = false
 
     private let hostFile = JSONFile<Host>.standard("hosts.json")
     private let snippetFile = JSONFile<Snippet>.standard("snippets.json")
+    private let highlightFile = JSONFile<HighlightRule>.standard("highlights.json")
     private let forwardFile = JSONFile<Forward>.standard("forwards.json")
     /// Files that failed to load are never written, so their contents are not lost.
     private var unreadable = Set<URL>()
@@ -87,6 +99,9 @@ final class AppState: ObservableObject {
         hosts = load(hostFile)
         snippets = load(snippetFile)
         forwards = load(forwardFile)
+        highlightRules = FileManager.default.fileExists(atPath: highlightFile.url.path) ? load(highlightFile) : HighlightRule.defaults
+        loaded = true
+        applyAppearance()
         reloadSSHConfig()
         reloadScripts()
         watchConnectivity()
@@ -262,7 +277,7 @@ final class AppState: ObservableObject {
     func start(_ f: Forward) {
         guard tunnels[f.id]?.isLive != true else { return }
         guard let host = host(for: f) else { errorMessage = "找不到這個轉發使用的主機,請編輯後重新選擇。"; return }
-        tunnels[f.id] = Session(host: host, fontSize: storedFontSize, forward: f)
+        tunnels[f.id] = Session(host: host, forward: f)
     }
 
     func stop(_ f: Forward) { tunnels.removeValue(forKey: f.id)?.close() }
@@ -310,7 +325,7 @@ final class AppState: ObservableObject {
     private var allSessions: [Session] { tabs.flatMap(\.root.sessions) + tunnels.values }
 
     private func makeSession(_ host: Host) -> Session {
-        let s = Session(host: host, fontSize: storedFontSize)
+        let s = Session(host: host)
         s.onRecordingError = { [weak self] in self?.errorMessage = "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)" }
         if recordNewSessions { s.setRecording(true) }
         s.view.onFocus = { [weak self, weak s] in
@@ -339,11 +354,12 @@ final class AppState: ObservableObject {
         focusTerminal()
     }
 
-    func closePane() {
+    func closePane(key: NSWindow? = NSApp.keyWindow) {
         // ⌘W with a sheet open must not close the terminal behind it.
         if shownTunnel != nil { shownTunnel = nil; return }
-        guard NSApp.keyWindow?.sheetParent == nil else { return }
-        guard let s = currentSession else { NSApp.keyWindow?.performClose(nil); return }
+        guard key?.sheetParent == nil else { return }
+        if let key, let main = NSApp.boltWindow, key !== main { key.performClose(nil); return } // Settings
+        guard let s = currentSession else { key?.performClose(nil); return }
         close(s)
     }
 
@@ -405,9 +421,26 @@ final class AppState: ObservableObject {
         }
     }
 
-    func changeFont(_ delta: CGFloat?) {
-        storedFontSize = delta.map { min(32, max(8, storedFontSize + $0)) } ?? 13
-        let font = NSFont.monospacedSystemFont(ofSize: storedFontSize, weight: .regular)
-        allSessions.forEach { $0.view.font = font }
+    // MARK: Appearance
+
+    func changeFont(_ delta: CGFloat?) { setFont(size: delta.map { fontSize + $0 } ?? 13) }
+
+    func setFont(name: String? = nil, size: CGFloat? = nil) {
+        if let name { fontName = name }
+        if let size { fontSize = min(32, max(8, size)) }
+        applyAppearance()
+    }
+
+    func setTheme(_ id: String) { themeID = id; applyAppearance() }
+
+    private func applyAppearance() {
+        Theme.current = .named(themeID)
+        Theme.font = Theme.font(name: fontName, size: fontSize)
+        let h = Highlighter(highlighting ? highlightRules : [])
+        // Found while drawing, so report it afterwards.
+        h.onTooSlow = { [weak self, weak h] in DispatchQueue.main.async { if let h { self?.slowRules = h.tooSlow } } }
+        slowRules = []
+        Theme.setHighlighter(h)
+        allSessions.forEach { Theme.apply(to: $0.view) }
     }
 }

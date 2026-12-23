@@ -465,6 +465,10 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         set { caretView.caretTextColor = newValue }
     }
 
+    /// Colors parts of a row while drawing, without changing the buffer. Gets the row's text and
+    /// returns UTF-16 ranges. Applies only to text in the default foreground color.
+    public var rowHighlighter: ((String) -> [(range: NSRange, color: NSColor)])?
+
     var _selectedTextBackgroundColor = NSColor.selectedTextBackgroundColor
     /// The color used to render the selection
     public var selectedTextBackgroundColor: NSColor {

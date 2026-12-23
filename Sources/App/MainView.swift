@@ -152,7 +152,7 @@ struct TabStrip: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
         }
-        .background(.black.opacity(0.25))
+        .background(.black.opacity(Theme.current.isLight ? 0.06 : 0.25))
     }
 }
 
@@ -174,7 +174,7 @@ struct TabItem: View {
         }
         .font(.callout)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(selected ? UIColor.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(selected ? UIColor.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .foregroundStyle(selected ? .primary : .secondary)
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
@@ -232,7 +232,7 @@ struct SessionView: View {
                     Button("重新連線") { session.start(); state.focusTerminal() }
                     Button("關閉") { state.close(session) }
                 }
-                .font(.callout).padding(10).background(.white.opacity(0.08))
+                .font(.callout).padding(10).background(.primary.opacity(0.08))
             }
         }
         .background(UIColor(nsColor: Theme.background))
