@@ -24,7 +24,7 @@ BOLT_DATA_DIR="$(mktemp -d)" build/Bolt.app/Contents/MacOS/Bolt
 Sources/Core/       models, commands, SFTP, scripts; no interface code, covered by Tests/
 Sources/App/        SwiftUI interface and terminal sessions
 Sources/Connect/    bolt-connect: Telnet, serial, and the helper that ssh and scripts call
-Resources/          Info.plist, translations of system texts, the Python and shell script API
+Resources/          Info.plist, app icon (drawn by scripts/make_icon.swift), translations of system texts, the Python and shell script API
 Tests/main.swift    core tests, a plain program without a test framework
 Vendor/SwiftTerm/   terminal engine; local changes are listed in BOLT_CHANGES.md
 scripts/            checks used locally and by CI

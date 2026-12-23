@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/img/icon.png" alt="" width="128" />
   <h1>Bolt</h1>
   <p><b>原生 macOS 終端機與連線管理工具,直接執行你自己的 ssh、gcloud 和 aws 指令。</b></p>
   <p><a href="README.md">English</a> · 繁體中文</p>
@@ -21,7 +22,7 @@
 - **檔案與轉發**:SFTP 也能經由 IAP 使用,port forwarding 斷線會自動重連
 - **自動化**:指令片段,以及能等待輸出再回應的 Python、Shell、JavaScript 腳本
 - **Keychain**:多台主機共用身分、記住金鑰密語,存在 macOS 鑰匙圈,不會同步
-- **輕巧、只在本機**:3.5 MB 的 Swift App,沒有 Electron、帳號、同步或遙測
+- **輕巧、只在本機**:不到 5 MB 的 Swift App,沒有 Electron、帳號、同步或遙測
 
 ## 快速開始
 
@@ -61,7 +62,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 指定版本,或安裝到其他資料夾:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.0
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.1
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 ```
 

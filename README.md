@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/img/icon.png" alt="" width="128" />
   <h1>Bolt</h1>
   <p><b>A native macOS terminal and connection manager that runs your own ssh, gcloud and aws commands.</b></p>
   <p>English · <a href="README_TW.md">繁體中文</a></p>
@@ -21,7 +22,7 @@
 - **Files and forwarding**: SFTP that also works through IAP, and port forwards that reconnect by themselves
 - **Automation**: Snippets, and Python, shell or JavaScript scripts that wait for output and reply
 - **Keychain**: Shared identities and key passphrases, kept in the macOS keychain and never synced
-- **Light and local**: A 3.5 MB Swift app without Electron, accounts, sync or telemetry
+- **Light and local**: A Swift app of under 5 MB, without Electron, accounts, sync or telemetry
 
 ## Quick Start
 
@@ -61,7 +62,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 A specific version, another folder, or messages in Traditional Chinese:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.0
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.1
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```

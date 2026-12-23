@@ -35,6 +35,7 @@ rm -rf $APP/Contents/Resources/scripting
 cp -R Resources/scripting $APP/Contents/Resources/scripting
 cp Resources/Info.plist $APP/Contents/Info.plist
 for l in en zh-Hant; do mkdir -p $APP/Contents/Resources/$l.lproj; cp Resources/$l.lproj/*.strings $APP/Contents/Resources/$l.lproj/; done
+cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 cp LICENSE $APP/Contents/Resources/Bolt-LICENSE.txt
 cp Vendor/SwiftTerm/LICENSE $APP/Contents/Resources/SwiftTerm-LICENSE.txt
 codesign --force --sign - $APP/Contents/MacOS/bolt-connect 2>/dev/null
