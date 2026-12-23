@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// ⌘K: pick a known host, or run whatever was typed as a connection command.
+struct Palette: View {
+    @EnvironmentObject var state: AppState
+    @State private var query = ""
+    @State private var index = 0
+    @FocusState private var focused: Bool
+
+    private struct Item: Identifiable {
+        let id: String, title: String, detail: String, symbol: String
+        let run: () -> Void
+    }
+
+    private var items: [Item] {
+        let q = query.trimmed
+        var out: [Item] = []
+        let all = state.groups.flatMap(\.hosts) + state.sshEntries.map(state.host(for:))
+        for h in all where q.isEmpty || h.matches(q) {
+            out.append(Item(id: h.id.uuidString + h.address, title: h.displayName, detail: h.subtitle, symbol: h.kind.symbol) { state.open(h) })
+            if out.count == 40 { break }
+        }
+        if state.currentSession?.isLive == true {
+            for s in state.snippets where q.isEmpty || s.matches(q) {
+                out.append(Item(id: s.id.uuidString, title: s.displayName, detail: "執行片段", symbol: "text.badge.plus") { state.send(s, run: true) })
+            }
+        }
+        if !q.isEmpty {
+            var h = Host(name: "", kind: .command)
+            h.command = q
+            let run = Item(id: "run", title: "執行 \(q)", detail: "在新分頁執行這條指令", symbol: "play.fill") { state.open(h) }
+            let save = Item(id: "save", title: "存成主機…", detail: q, symbol: "plus") { state.editing = h }
+            // Something with arguments is a command, not a search.
+            if q.contains(" ") && out.isEmpty { out = [run, save] } else { out += [run, save] }
+        }
+        return out
+    }
+
+    var body: some View {
+        let items = items
+        ZStack(alignment: .top) {
+            UIColor.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: dismiss)
+            VStack(spacing: 0) {
+                TextField("搜尋主機與片段,或輸入 gcloud compute ssh …", text: $query)
+                    .textFieldStyle(.plain).font(.title3).padding(14)
+                    .focused($focused)
+                    .onSubmit { pick(items) }
+                    .onKeyPress(.downArrow) { move(1, items.count) }
+                    .onKeyPress(.upArrow) { move(-1, items.count) }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
+                Divider()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                                row(item, selected: i == index)
+                                    .onTapGesture { index = i; pick(items) }
+                            }
+                        }.padding(6)
+                    }
+                    .onChange(of: index) { _, i in if items.indices.contains(i) { proxy.scrollTo(items[i].id) } }
+                }
+                .frame(maxHeight: 340)
+            }
+            .frame(width: 580)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.12)))
+            .shadow(radius: 30).padding(.top, 70)
+        }
+        .onAppear { focused = true }
+        .onChange(of: query) { index = 0 }
+    }
+
+    private func row(_ item: Item, selected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: item.symbol).frame(width: 20).foregroundStyle(.secondary)
+            Text(item.title).lineLimit(1)
+            Spacer()
+            Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(selected ? UIColor.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+    }
+
+    private func move(_ d: Int, _ count: Int) -> KeyPress.Result {
+        if count > 0 { index = (index + d + count) % count }
+        return .handled
+    }
+
+    private func pick(_ items: [Item]) {
+        guard items.indices.contains(index) else { return }
+        state.showPalette = false
+        items[index].run()
+    }
+
+    private func dismiss() { state.showPalette = false; state.focusTerminal() }
+}

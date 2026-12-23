@@ -1,0 +1,84 @@
+import SwiftUI
+
+struct HostEditor: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State var host: Host
+
+    private var resolved: Result<Launch, Error> { Result { try Launch.resolve(host, shell: ShellEnvironment.shared.shell) } }
+    private var isValid: Bool { if case .success = resolved { return true } else { return false } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    Picker("連線方式", selection: $host.kind) {
+                        ForEach(HostKind.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
+                    TextField("名稱", text: $host.name, prompt: Text("選填"))
+                    TextField("群組", text: $host.group, prompt: Text("選填"))
+                }
+                switch host.kind {
+                case .ssh: ssh
+                case .gcloud: gcloud
+                case .command:
+                    Section {
+                        TextField("指令", text: $host.command, prompt: Text("gcloud compute ssh my-vm --tunnel-through-iap"), axis: .vertical)
+                            .lineLimit(3...8).font(.body.monospaced())
+                    } footer: {
+                        Text("用你的登入 shell 執行,PATH、alias 和 function 都可用。").foregroundStyle(.secondary)
+                    }
+                case .local: EmptyView()
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("實際執行的指令").font(.caption).foregroundStyle(.secondary)
+                switch resolved {
+                case .success(let l): Text(l.preview).font(.callout.monospaced()).textSelection(.enabled).lineLimit(4)
+                case .failure(let e): Text(e.localizedDescription).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 12)
+            HStack {
+                Spacer()
+                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("儲存") { state.upsert(host); dismiss() }.disabled(!isValid)
+                Button("儲存並連線") { state.upsert(host); dismiss(); state.open(host) }
+                    .keyboardShortcut(.defaultAction).disabled(!isValid)
+            }.padding(14)
+        }
+        .frame(width: 560, height: 600)
+    }
+
+    @ViewBuilder private var ssh: some View {
+        Section("SSH") {
+            TextField("主機", text: $host.address, prompt: Text("example.com 或 SSH config 別名"))
+            TextField("使用者", text: $host.user, prompt: Text("選填"))
+            TextField("連接埠", text: $host.port, prompt: Text("22"))
+            TextField("金鑰檔", text: $host.identityFile, prompt: Text("~/.ssh/id_ed25519"))
+            TextField("跳板機", text: $host.jumpHost, prompt: Text("user@bastion"))
+        }
+        advanced
+    }
+
+    @ViewBuilder private var gcloud: some View {
+        Section("Google Cloud") {
+            TextField("執行個體", text: $host.address, prompt: Text("my-vm"))
+            TextField("專案", text: $host.project, prompt: Text("gcloud 預設專案"))
+            TextField("區域", text: $host.zone, prompt: Text("asia-east1-b"))
+            TextField("使用者", text: $host.user, prompt: Text("選填"))
+            Picker("連線路徑", selection: $host.route) { ForEach(GCloudRoute.allCases) { Text($0.label).tag($0) } }
+            TextField("gcloud 參數", text: $host.gcloudArgs, prompt: Text("--ssh-key-expire-after=1h"))
+        }
+        advanced
+    }
+
+    private var advanced: some View {
+        Section("進階") {
+            TextField("SSH 參數", text: $host.sshArgs, prompt: Text("-L 5432:localhost:5432"))
+            TextField("登入後執行", text: $host.remoteCommand, prompt: Text("tmux attach || tmux"))
+        }
+    }
+}

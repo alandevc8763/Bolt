@@ -1,0 +1,7 @@
+SwiftTerm v1.13.0 (commit in REVISION), macOS sources only. Changes made for Bolt:
+
+- `Mac/MacTerminalView.swift`: `becomeFirstResponder` is `open` instead of `public`, so panes can track focus.
+- `BundleShim.swift`: supplies `Bundle.module`, which SwiftPM would otherwise generate.
+- Removed `iOS/` and `Documentation.docc/`.
+- `Apple/AppleTerminalView.swift`: cell width is rounded, not rounded up, to the pixel grid. Rounding up turned
+  an 8.04 px glyph into a 9 px cell on 1x displays, which made text look letter-spaced.

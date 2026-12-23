@@ -1,0 +1,336 @@
+import AppKit
+import Network
+import SwiftUI
+
+/// Split layout of one tab. Leaves reference sessions by object.
+indirect enum Pane: Identifiable {
+    case leaf(Session)
+    case split(id: UUID, vertical: Bool, first: Pane, second: Pane)
+
+    var id: UUID {
+        switch self {
+        case .leaf(let s): return s.id
+        case .split(let id, _, _, _): return id
+        }
+    }
+
+    var sessions: [Session] {
+        switch self {
+        case .leaf(let s): return [s]
+        case .split(_, _, let a, let b): return a.sessions + b.sessions
+        }
+    }
+
+    func splitting(_ target: UUID, vertical: Bool, with new: Session) -> Pane {
+        switch self {
+        case .leaf(let s):
+            return s.id == target ? .split(id: UUID(), vertical: vertical, first: self, second: .leaf(new)) : self
+        case .split(let id, let v, let a, let b):
+            return .split(id: id, vertical: v, first: a.splitting(target, vertical: vertical, with: new),
+                          second: b.splitting(target, vertical: vertical, with: new))
+        }
+    }
+
+    func removing(_ target: UUID) -> Pane? {
+        switch self {
+        case .leaf(let s): return s.id == target ? nil : self
+        case .split(let id, let v, let a, let b):
+            guard let a2 = a.removing(target) else { return b }
+            guard let b2 = b.removing(target) else { return a }
+            return .split(id: id, vertical: v, first: a2, second: b2)
+        }
+    }
+}
+
+struct Tab: Identifiable {
+    let id = UUID()
+    var root: Pane
+    var focused: UUID
+    var focusedSession: Session? { root.sessions.first { $0.id == focused } ?? root.sessions.first }
+}
+
+final class AppState: ObservableObject {
+    static let shared = AppState()
+
+    @Published private(set) var hosts: [Host] = []
+    @Published private(set) var sshEntries: [SSHConfig.Entry] = []
+    @Published private(set) var tabs: [Tab] = []
+    @Published var selectedTab: UUID?
+    @Published var showPalette = false
+    @Published var showGCloudImport = false
+    @Published var editing: Host?
+    @Published var errorMessage: String?
+    @Published private(set) var snippets: [Snippet] = []
+    @Published private(set) var forwards: [Forward] = []
+    /// Forwards that were started, by forward id. Failed ones stay so their error is visible.
+    @Published private(set) var tunnels: [UUID: Session] = [:]
+    @Published var showTools = false
+    @Published var toolsTab = ToolsTab.snippets
+    @Published var editingSnippet: Snippet?
+    @Published var editingForward: Forward?
+    @Published var shownTunnel: Session?
+    /// Off by default: output can contain secrets.
+    @AppStorage("recordNewSessions") var recordNewSessions = false
+    @AppStorage("fontSize") private var storedFontSize = 13.0
+
+    private let hostFile = JSONFile<Host>.standard("hosts.json")
+    private let snippetFile = JSONFile<Snippet>.standard("snippets.json")
+    private let forwardFile = JSONFile<Forward>.standard("forwards.json")
+    /// Files that failed to load are never written, so their contents are not lost.
+    private var unreadable = Set<URL>()
+
+    init() {
+        hosts = load(hostFile)
+        snippets = load(snippetFile)
+        forwards = load(forwardFile)
+        reloadSSHConfig()
+        watchConnectivity()
+    }
+
+    private let network = NWPathMonitor()
+
+    private func watchConnectivity() {
+        var wasOnline = true
+        network.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            if online && !wasOnline { self?.retryForwards() }
+            wasOnline = online
+        }
+        network.start(queue: .main)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            // Give the network a moment to come up.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.retryForwards() }
+        }
+    }
+
+    private func retryForwards() { tunnels.values.forEach { $0.retryNow() } }
+
+    // MARK: Recording
+
+    func openLogFolder() {
+        let current = currentSession?.recorder?.url
+        if let current { NSWorkspace.shared.activateFileViewerSelecting([current]); return }
+        try? FileManager.default.createDirectory(at: Recorder.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        NSWorkspace.shared.open(Recorder.directory)
+    }
+
+    private func load<T>(_ file: JSONFile<T>) -> [T] {
+        do { return try file.load() } catch {
+            unreadable.insert(file.url)
+            errorMessage = "無法讀取設定檔,為避免覆蓋,這次對它的變更不會存檔。\n\(file.url.path)\n\(error.localizedDescription)"
+            return []
+        }
+    }
+
+    private func store<T>(_ items: [T], in file: JSONFile<T>) {
+        guard !unreadable.contains(file.url) else { return }
+        do { try file.save(items) } catch { errorMessage = "存檔失敗:\(error.localizedDescription)" }
+    }
+
+    // MARK: Snippets
+
+    func upsert(_ s: Snippet) {
+        if let i = snippets.firstIndex(where: { $0.id == s.id }) { snippets[i] = s } else { snippets.append(s) }
+        store(snippets, in: snippetFile)
+    }
+
+    func delete(_ s: Snippet) {
+        snippets.removeAll { $0.id == s.id }
+        store(snippets, in: snippetFile)
+    }
+
+    func send(_ snippet: Snippet, run: Bool, allPanes: Bool = false) {
+        guard let i = currentIndex, let current = currentSession else { return }
+        let targets = allPanes ? tabs[i].root.sessions.filter(\.isLive) : [current]
+        let sent = targets.map { $0.type(snippet, run: run) }
+        if sent.contains(false) {
+            errorMessage = current.isLive
+                ? "這個片段有多行,而目前的程式不支援安全貼上,只插入會變成直接執行。請改用「執行」。"
+                : "這個連線已經結束,請先重新連線。"
+        }
+        focusTerminal()
+    }
+
+    // MARK: Forwards
+
+    func toggleTools(_ tab: ToolsTab) {
+        if showTools && toolsTab == tab { showTools = false } else { toolsTab = tab; showTools = true }
+    }
+
+    var forwardableHosts: [(ref: HostRef, name: String)] {
+        groups.flatMap(\.hosts).filter { $0.kind == .ssh || $0.kind == .gcloud }.map { (.saved($0.id), $0.displayName) }
+            + sshEntries.map { (.sshConfig($0.alias), $0.alias + "(SSH config)") }
+    }
+
+    func host(for forward: Forward) -> Host? {
+        switch forward.host {
+        case .saved(let id): return hosts.first { $0.id == id }
+        case .sshConfig(let alias): return sshEntries.first { $0.alias == alias }.map(host(for:))
+        case nil: return nil
+        }
+    }
+
+    func upsert(_ f: Forward) {
+        let wasLive = tunnels[f.id]?.isLive == true
+        let changed = forwards.first { $0.id == f.id } != f
+        if let i = forwards.firstIndex(where: { $0.id == f.id }) { forwards[i] = f } else { forwards.append(f) }
+        store(forwards, in: forwardFile)
+        if changed { stop(f); if wasLive { start(f) } }
+    }
+
+    func delete(_ f: Forward) {
+        stop(f)
+        forwards.removeAll { $0.id == f.id }
+        store(forwards, in: forwardFile)
+    }
+
+    func start(_ f: Forward) {
+        guard tunnels[f.id]?.isLive != true else { return }
+        guard let host = host(for: f) else { errorMessage = "找不到這個轉發使用的主機,請編輯後重新選擇。"; return }
+        tunnels[f.id] = Session(host: host, fontSize: storedFontSize, forward: f)
+    }
+
+    func stop(_ f: Forward) { tunnels.removeValue(forKey: f.id)?.close() }
+
+    // MARK: Hosts
+
+    func reloadSSHConfig() { sshEntries = SSHConfig.load() }
+
+    var groups: [(name: String, hosts: [Host])] {
+        Dictionary(grouping: hosts, by: \.group)
+            .map { ($0.key, $0.value.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) }
+            .sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
+    }
+
+    func host(for entry: SSHConfig.Entry) -> Host {
+        var h = Host(name: entry.alias, kind: .ssh)
+        h.address = entry.alias
+        return h
+    }
+
+    func upsert(_ host: Host) {
+        if let i = hosts.firstIndex(where: { $0.id == host.id }) { hosts[i] = host } else { hosts.append(host) }
+        save()
+    }
+
+    /// Adds discovered VMs, skipping ones already saved.
+    func add(_ new: [Host]) {
+        let known = Set(hosts.filter { $0.kind == .gcloud }.map { [$0.project, $0.zone, $0.address] })
+        hosts += new.filter { !known.contains([$0.project, $0.zone, $0.address]) }
+        save()
+    }
+
+    func delete(_ host: Host) {
+        hosts.removeAll { $0.id == host.id }
+        save()
+    }
+
+    private func save() { store(hosts, in: hostFile) }
+
+    // MARK: Tabs and panes
+
+    var currentIndex: Int? { tabs.firstIndex { $0.id == selectedTab } }
+    var currentSession: Session? { currentIndex.flatMap { tabs[$0].focusedSession } }
+    var liveCount: Int { allSessions.filter(\.isLive).count }
+    private var allSessions: [Session] { tabs.flatMap(\.root.sessions) + tunnels.values }
+
+    private func makeSession(_ host: Host) -> Session {
+        let s = Session(host: host, fontSize: storedFontSize)
+        s.onRecordingError = { [weak self] in self?.errorMessage = "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)" }
+        if recordNewSessions { s.setRecording(true) }
+        s.view.onFocus = { [weak self, weak s] in
+            guard let self, let s, let i = self.tabs.firstIndex(where: { $0.root.sessions.contains { $0 === s } }),
+                  self.tabs[i].focused != s.id else { return }
+            self.tabs[i].focused = s.id
+        }
+        return s
+    }
+
+    func open(_ host: Host) {
+        let s = makeSession(host)
+        let tab = Tab(root: .leaf(s), focused: s.id)
+        tabs.append(tab)
+        selectedTab = tab.id
+        focusTerminal()
+    }
+
+    func openLocal() { open(Host(name: "本機", kind: .local)) }
+
+    func split(vertical: Bool) {
+        guard let i = currentIndex, let current = tabs[i].focusedSession else { return }
+        let s = makeSession(current.host)
+        tabs[i].root = tabs[i].root.splitting(current.id, vertical: vertical, with: s)
+        tabs[i].focused = s.id
+        focusTerminal()
+    }
+
+    func closePane() {
+        // ⌘W with a sheet open must not close the terminal behind it.
+        if shownTunnel != nil { shownTunnel = nil; return }
+        guard NSApp.keyWindow?.sheetParent == nil else { return }
+        guard let s = currentSession else { NSApp.keyWindow?.performClose(nil); return }
+        close(s)
+    }
+
+    func close(_ session: Session) {
+        guard let i = tabs.firstIndex(where: { $0.root.sessions.contains { $0 === session } }) else { return }
+        session.close()
+        if let rest = tabs[i].root.removing(session.id) {
+            tabs[i].root = rest
+            if tabs[i].focused == session.id { tabs[i].focused = rest.sessions[0].id }
+        } else {
+            removeTab(at: i)
+        }
+        focusTerminal()
+    }
+
+    func closeTab(_ id: UUID) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs[i].root.sessions.forEach { $0.close() }
+        removeTab(at: i)
+        focusTerminal()
+    }
+
+    func closeAll() { allSessions.forEach { $0.close() } }
+
+    private func removeTab(at i: Int) {
+        let wasSelected = tabs[i].id == selectedTab
+        tabs.remove(at: i)
+        if wasSelected { selectedTab = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].id }
+    }
+
+    func selectTab(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        selectedTab = tabs[index].id
+        focusTerminal()
+    }
+
+    func cycleTab(_ delta: Int) {
+        guard let i = currentIndex else { return }
+        selectTab((i + delta + tabs.count) % tabs.count)
+    }
+
+    func cyclePane() {
+        guard let i = currentIndex else { return }
+        let all = tabs[i].root.sessions
+        guard all.count > 1, let at = all.firstIndex(where: { $0.id == tabs[i].focused }) else { return }
+        tabs[i].focused = all[(at + 1) % all.count].id
+        focusTerminal()
+    }
+
+    func focusTerminal() {
+        // After SwiftUI has put the view into the window.
+        DispatchQueue.main.async {
+            DispatchQueue.main.async {
+                guard !self.showPalette, let v = self.currentSession?.view, let w = v.window else { return }
+                w.makeFirstResponder(v)
+            }
+        }
+    }
+
+    func changeFont(_ delta: CGFloat?) {
+        storedFontSize = delta.map { min(32, max(8, storedFontSize + $0)) } ?? 13
+        let font = NSFont.monospacedSystemFont(ofSize: storedFontSize, weight: .regular)
+        allSessions.forEach { $0.view.font = font }
+    }
+}

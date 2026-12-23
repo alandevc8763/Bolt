@@ -1,0 +1,99 @@
+import AppKit
+import SwiftUI
+
+@main
+struct BoltApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @ObservedObject private var state = AppState.shared
+
+    var body: some Scene {
+        Window("Bolt", id: "main") {
+            MainView()
+                .environmentObject(state)
+                .frame(minWidth: 760, minHeight: 460)
+                .preferredColorScheme(.dark)
+                .tint(SwiftUI.Color(nsColor: Theme.accent))
+        }
+        .defaultSize(width: 1180, height: 740)
+        .windowToolbarStyle(.unifiedCompact)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("快速連線…") { state.showPalette.toggle() }.keyboardShortcut("k")
+                Button("新增本機終端") { state.openLocal() }.keyboardShortcut("t")
+                Button("新增主機…") { state.editing = Host() }.keyboardShortcut("n")
+                Button("從 Google Cloud 匯入…") { state.showGCloudImport = true }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("重新讀取 SSH config") { state.reloadSSHConfig() }
+                Divider()
+                Button("關閉窗格") { state.closePane() }.keyboardShortcut("w")
+            }
+            CommandGroup(replacing: .saveItem) {}
+            CommandGroup(after: .textEditing) {
+                // SwiftTerm's find bar reads the action from the sender's tag.
+                Button("尋找…") { find(.showFindInterface) }.keyboardShortcut("f")
+                Button("找下一個") { find(.nextMatch) }.keyboardShortcut("g")
+                Button("找上一個") { find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+            CommandMenu("終端") {
+                Button("向右分割") { state.split(vertical: true) }.keyboardShortcut("d")
+                Button("向下分割") { state.split(vertical: false) }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("下一個窗格") { state.cyclePane() }.keyboardShortcut("]")
+                Divider()
+                Button("開始或停止記錄") { state.currentSession.map { $0.setRecording($0.recorder == nil) } }
+                    .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(state.tabs.isEmpty)
+                Toggle("自動記錄新連線", isOn: state.$recordNewSessions)
+                Button("開啟紀錄資料夾") { state.openLogFolder() }
+                Divider()
+                Button("Snippets") { state.toggleTools(.snippets) }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Button("轉發") { state.toggleTools(.forwards) }.keyboardShortcut("f", modifiers: [.command, .shift])
+                Divider()
+                Button("下一個分頁") { state.cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
+                Button("上一個分頁") { state.cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
+                ForEach(1..<10) { n in
+                    Button("分頁 \(n)") { state.selectTab(n - 1) }.keyboardShortcut(KeyEquivalent(Character("\(n)")))
+                }
+                Divider()
+                Button("放大文字") { state.changeFont(1) }.keyboardShortcut("=")
+                Button("縮小文字") { state.changeFont(-1) }.keyboardShortcut("-")
+                Button("預設大小") { state.changeFont(nil) }.keyboardShortcut("0")
+            }
+        }
+    }
+
+    private func find(_ action: NSTextFinder.Action) {
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        state.currentSession?.view.performFindPanelAction(item)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        _ = ShellEnvironment.shared // start capturing before the first connection
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // open -a Bolt --args --exec "gcloud compute ssh vm"
+        let args = CommandLine.arguments
+        for (flag, value) in zip(args, args.dropFirst()) where flag == "--exec" {
+            var h = Host(name: "", kind: .command)
+            h.command = value
+            AppState.shared.open(h)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { AppState.shared.closeAll() }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let n = AppState.shared.liveCount
+        guard n > 0 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "還有 \(n) 個連線或轉發正在執行"
+        alert.informativeText = "結束 Bolt 會中斷它們。"
+        alert.addButton(withTitle: "結束")
+        alert.addButton(withTitle: "取消")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+}
