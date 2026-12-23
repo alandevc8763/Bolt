@@ -26,6 +26,9 @@ struct BoltApp: App {
                         [.paragraphStyle: style, .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])])
                 }
             }
+            CommandGroup(after: .appInfo) {
+                Button(L("Check for Updates…", "檢查更新…")) { Updater.shared.checkNow() }
+            }
             CommandGroup(replacing: .help) {
                 Link(L("Bolt on GitHub", "GitHub 上的 Bolt"), destination: URL(string: "https://github.com/alandevc8763/Bolt")!)
             }
@@ -96,6 +99,7 @@ struct BoltApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -110,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             h.command = value
             AppState.shared.open(h)
         }
+        Updater.shared.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) { AppState.shared.closeAll() }
@@ -118,12 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let n = AppState.shared.liveCount
-        guard n > 0 else { return .terminateNow }
+        guard n > 0 else { return Updater.shared.finishQuitting() ? .terminateNow : .terminateCancel }
         let alert = NSAlert()
         alert.messageText = L("Connections, forwards or file transfers still running: \(n)", "還有 \(n) 個連線、轉發或檔案傳輸正在執行")
         alert.informativeText = L("Quitting Bolt interrupts them.", "結束 Bolt 會中斷它們。")
         alert.addButton(withTitle: L("Quit", "結束"))
         alert.addButton(withTitle: L("Cancel", "取消")).keyEquivalent = "\u{1b}"
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        return alert.runModal() == .alertFirstButtonReturn && Updater.shared.finishQuitting() ? .terminateNow : .terminateCancel
     }
 }

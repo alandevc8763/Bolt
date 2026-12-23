@@ -34,7 +34,7 @@ Bolt requires macOS 14 or newer. Downloads are for Apple Silicon; on Intel Macs,
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash
 ```
 
-It installs the latest release in `/Applications`, or in `~/Applications` if that is not writable, and never uses `sudo`. Run it again to update.
+It installs the latest release in `/Applications`, or in `~/Applications` if that is not writable, and never uses `sudo`. Bolt tells you when there is a new version and updates itself when you click **Update**; running the command again also works.
 
 **Or download**
 
@@ -62,7 +62,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 A specific version, another folder, or messages in Traditional Chinese:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.1
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.4.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```

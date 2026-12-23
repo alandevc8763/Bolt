@@ -66,6 +66,7 @@ struct TabStrip: View {
             }.fixedSize(horizontal: state.tabs.count < 4, vertical: false)
             icon(L("Quick Connect ⌘K", "快速連線 ⌘K"), "plus") { state.showPalette = true }
             Spacer(minLength: 20)
+            UpdateButton()
             if !state.showsVault {
                 icon(L("Split Right ⌘D", "向右分割 ⌘D"), "rectangle.split.2x1") { state.split(vertical: true) }
                 icon(L("Snippets, scripts, forwarding and files", "Snippets、腳本、轉發與檔案"), "sidebar.right") { state.showTools.toggle() }

@@ -422,6 +422,56 @@ check(after == "# mine\n\n[db]:2222 ssh-ed25519 \(pub)\nbroken line\n@revoked we
 check((try! String(contentsOfFile: kh + ".bolt-backup", encoding: .utf8)) == khText + late && (try! FileManager.default.attributesOfItem(atPath: kh)[.posixPermissions] as! Int) == 0o640, "a backup is kept and permissions stay")
 check(Tags.parse(" prod, 測試、Prod,,db ") == ["prod", "測試", "db"] && Tags.set("PROD", false, in: ["prod", "db"]) == ["db"], "tags")
 
+// Updates
+check(AppRelease.isNewer("0.10.0", than: "0.9.9") && AppRelease.isNewer("1.0.1", than: "1.0") && !AppRelease.isNewer("1.0", than: "1.0.0") && !AppRelease.isNewer("0.3.0", than: "0.3.1"), "version order")
+let updates = dir.appendingPathComponent("updates"), installed = updates.appendingPathComponent("My Apps/Bolt.app")
+func makeApp(_ at: URL, _ version: String, id: String = "test.bolt", system: String = "14.0") {
+    let c = at.appendingPathComponent("Contents")
+    try! FileManager.default.createDirectory(at: c.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
+    try! FileManager.default.copyItem(at: URL(fileURLWithPath: "build/bolt-connect"), to: c.appendingPathComponent("MacOS/Bolt"))
+    try! (["CFBundleIdentifier": id, "CFBundleExecutable": "Bolt", "CFBundleShortVersionString": version, "LSMinimumSystemVersion": system] as NSDictionary).write(to: c.appendingPathComponent("Info.plist"))
+    _ = try! CommandLineTool.output("/usr/bin/codesign", ["-f", "-s", "-", at.path], [:])
+}
+func versionOf(_ app: URL) -> String? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+func leftoverUpdates() -> [String] { (try! FileManager.default.contentsOfDirectory(atPath: installed.deletingLastPathComponent().path)).filter { $0 != "Bolt.app" } }
+var packed = 0
+func release(_ version: String, claims: String? = nil, id: String = "test.bolt", system: String = "14.0", damage: Bool = false) -> (URL, AppRelease) {
+    packed += 1
+    let app = updates.appendingPathComponent("\(packed)/Bolt.app"), zip = updates.appendingPathComponent("\(packed).zip")
+    makeApp(app, version, id: id, system: system)
+    if damage { try! Data("x".utf8).write(to: app.appendingPathComponent("Contents/MacOS/extra")) }
+    _ = try! CommandLineTool.output("/usr/bin/ditto", ["-c", "-k", "--keepParent", app.path, zip.path], [:])
+    let sum = String(decoding: try! CommandLineTool.output("/usr/bin/shasum", ["-a", "256", zip.path], [:]), as: UTF8.self).prefix(64)
+    let v = claims ?? version
+    let json = #"{"tag_name":"v\#(v)","assets":[{"name":"Bolt-\#(v)-arm64.zip","digest":"sha256:\#(sum)","browser_download_url":"https://evil.example/x.zip"}]}"#
+    return (zip, AppRelease(Data(json.utf8))!)
+}
+makeApp(installed, "1.0")
+let (goodZip, goodRelease) = release("1.1")
+check(goodRelease.download?.absoluteString == "https://github.com/alandevc8763/Bolt/releases/download/v1.1/Bolt-1.1-arm64.zip", "download address is never taken from the reply")
+check(AppRelease(Data(#"{"tag_name":"v1.1/../x"}"#.utf8)) == nil && AppRelease(Data(#"{"tag_name":"v2","assets":[{"name":"Bolt-2-arm64.zip"}]}"#.utf8))?.download == nil, "strange tags are refused, unverifiable downloads are manual")
+for (what, bad) in [("wrong checksum", (release("1.1", id: "tampered").0, goodRelease)), ("other version inside", release("0.9", claims: "1.1")), ("other app inside", release("1.1", id: "other")), ("damaged signature", release("1.1", damage: true)), ("newer macOS needed", release("1.1", system: "99.0"))] {
+    let refused = (try? StagedUpdate(zip: bad.0, release: bad.1, app: installed)) == nil
+    check(refused && versionOf(installed) == "1.0" && leftoverUpdates().isEmpty, "update refused: \(what)")
+}
+var update = try! StagedUpdate(zip: goodZip, release: goodRelease, app: installed)
+check(versionOf(installed) == "1.0", "staging changes nothing"); update.discard()
+check(leftoverUpdates().isEmpty, "discarding leaves nothing")
+func waitForUpdate() { let end = Date() + 5; while !leftoverUpdates().isEmpty && Date() < end { usleep(50_000) } }
+update = try! StagedUpdate(zip: goodZip, release: goodRelease, app: installed)
+let running = Process(); running.executableURL = URL(fileURLWithPath: "/bin/sleep"); running.arguments = ["1"]; try! running.run()
+try! update.install(); try! update.relaunch(after: running.processIdentifier, opener: "/usr/bin/true")
+check(versionOf(installed) == "1.1" && !leftoverUpdates().isEmpty, "installed, waiting for the old process")
+running.waitUntilExit(); waitForUpdate()
+check(versionOf(installed) == "1.1" && leftoverUpdates().isEmpty, "old version removed after relaunch")
+let (nextZip, nextRelease) = release("1.2")
+update = try! StagedUpdate(zip: nextZip, release: nextRelease, app: installed)
+try! update.install(); try! update.relaunch(after: running.processIdentifier, opener: "/usr/bin/false"); waitForUpdate()
+check(versionOf(installed) == "1.1" && leftoverUpdates().isEmpty, "old version returns when the new one cannot be opened")
+chmod(installed.deletingLastPathComponent().path, 0o500)
+check((try? StagedUpdate(zip: nextZip, release: nextRelease, app: installed)) == nil && versionOf(installed) == "1.1", "read-only folder")
+chmod(installed.deletingLastPathComponent().path, 0o700)
+
 // Languages
 check(Language("zh-Hant-TW") == .chinese && Language("en-GB") == .english && Language("fr") == .english && Language("") == .english, "language fallback")
 Language.current = .english

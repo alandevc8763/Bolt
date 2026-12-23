@@ -172,6 +172,12 @@ Each forward is its own background connection. If it needs a password or a host 
 
 ⌘⇧L starts or stops recording the current pane. The Terminal menu can record new connections automatically; this is off by default. Logs are plain text with the time on every line, in `~/Library/Logs/Bolt/DATE/`, readable only by you. Full-screen programs such as `vim` and `top` are skipped. Passwords that are not shown are not recorded, but sensitive output is. Logs are never deleted automatically.
 
+## Updates
+
+Once a day Bolt asks GitHub whether there is a new version, and shows an **Update** button at the top right when there is. Nothing is downloaded or installed until you click it. Bolt then downloads the release, verifies it, asks before interrupting open connections, and restarts in the new version. If anything fails, the current version stays.
+
+Check at any time with Bolt → Check for Updates…, or turn the daily check off in Settings → General. After an update macOS may ask again whether Bolt may read its keychain items.
+
 ## Data and security
 
 Hosts, snippets and forwards are JSON files in `~/Library/Application Support/Bolt/`, readable only by you. Passwords go to the macOS keychain, and only if you choose to save them. Custom commands and snippets are plain text, so do not put passwords in them. More in [SECURITY.md](../SECURITY.md).

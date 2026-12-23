@@ -29,6 +29,7 @@ private struct GeneralSettings: View {
                     Text(L("Takes effect the next time you open Bolt.", "下次開啟 Bolt 時生效。")).foregroundStyle(.secondary)
                 }
             }
+            UpdateSettings()
             Section(L("Licenses", "授權")) {
                 LabeledContent("Bolt") { license("Bolt-LICENSE") }
                 LabeledContent(L("SwiftTerm (terminal engine)", "SwiftTerm(終端核心)")) { license("SwiftTerm-LICENSE") }

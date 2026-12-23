@@ -6,7 +6,7 @@ Please do not open a public issue. Use [Report a vulnerability](https://github.c
 
 ## What Bolt does with your data
 
-- **No servers and no telemetry.** Bolt has no account and no sync. Apart from connections you open, it only runs `gcloud` or `aws` when you ask it to import hosts.
+- **No servers and no telemetry.** Bolt has no account and no sync. Apart from connections you open, it only runs `gcloud` or `aws` when you ask it to import hosts, and asks GitHub for the latest version once a day. That request contains nothing about you or your hosts, though GitHub sees your IP address, as with any website. Turn it off in Settings → General.
 - **Connections are made by your own tools.** `ssh`, `gcloud` and `aws` do the authentication and encryption, with your configuration.
 - **Passwords and key passphrases** are saved only if you choose to, in the macOS login keychain, and are not synced to iCloud. They are never put on a command line or in Bolt's own files.
 - **A saved password** is given to ssh only when it asks for the password of that user on that host, once per connection. Jump hosts and one-time codes are left to you.
@@ -16,6 +16,7 @@ Please do not open a public issue. Use [Report a vulnerability](https://github.c
 ## Known limits
 
 - Releases are signed ad hoc and **not notarized by Apple**. macOS therefore blocks the first launch of a downloaded copy, and may ask again for keychain access after an update. Compare the SHA-256 on the release page, or build from source.
+- **Updates are never installed on their own.** After you click Update, Bolt downloads the release from this repository, checks its SHA-256, code signature, app identifier and version, and only then replaces itself. The signature is ad-hoc, so this protects against damaged or swapped downloads, not against a compromised GitHub account.
 - `install.sh` checks the download against the SHA-256 that GitHub reports. Files fetched by `curl` are not quarantined, so macOS does not show its first-launch warning for them.
 - Snippets, custom commands and scripts are stored as plain text. Do not put secrets in them.
 - Python and shell scripts run as you, with access to your files. Only run scripts you trust.

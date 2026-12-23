@@ -34,7 +34,7 @@
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```
 
-會把最新版裝到 `/Applications`;無法寫入時改裝到 `~/Applications`,不會使用 `sudo`。再執行一次就是更新。
+會把最新版裝到 `/Applications`;無法寫入時改裝到 `~/Applications`,不會使用 `sudo`。有新版時 Bolt 會提示,按「更新」就會下載、驗證並重新開啟;再執行一次這行指令也可以更新。
 
 **或直接下載**
 
@@ -62,7 +62,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 指定版本,或安裝到其他資料夾:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.3.1
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.4.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 ```
 
