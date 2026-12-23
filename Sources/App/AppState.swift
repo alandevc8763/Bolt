@@ -69,6 +69,10 @@ final class AppState: ObservableObject {
     @Published var editingSnippet: Snippet?
     @Published var editingForward: Forward?
     @Published var shownTunnel: Session?
+    @Published private(set) var scripts: [String] = []
+    @Published var editingScript: EditingScript?
+    /// SFTP connections by command line, so all terminals on one host share one.
+    @Published private(set) var browsers: [Launch: FileBrowser] = [:]
     /// Off by default: output can contain secrets.
     @AppStorage("recordNewSessions") var recordNewSessions = false
     @AppStorage("fontSize") private var storedFontSize = 13.0
@@ -84,6 +88,7 @@ final class AppState: ObservableObject {
         snippets = load(snippetFile)
         forwards = load(forwardFile)
         reloadSSHConfig()
+        reloadScripts()
         watchConnectivity()
     }
 
@@ -104,6 +109,44 @@ final class AppState: ObservableObject {
     }
 
     private func retryForwards() { tunnels.values.forEach { $0.retryNow() } }
+
+    // MARK: Scripts
+
+    private let scriptFolder = ScriptFolder.standard
+
+    func reloadScripts() {
+        let names = scriptFolder.names()
+        if names != scripts { scripts = names }
+    }
+
+    private func attempt(_ work: () throws -> Void) { do { try work() } catch { errorMessage = error.localizedDescription } }
+
+    func runScript(_ name: String) {
+        guard let s = currentSession else { return }
+        guard s.isLive else { errorMessage = "這個連線已經結束,請先重新連線。"; return }
+        attempt { try s.runScript(name) }
+        focusTerminal()
+    }
+
+    func editScript(_ name: String) {
+        attempt { editingScript = EditingScript(original: name, name: (name as NSString).deletingPathExtension,
+                                              language: ScriptLanguage(name: name), text: try scriptFolder.read(name)) }
+    }
+
+    func openScriptFile(_ name: String) { attempt { NSWorkspace.shared.open(try scriptFolder.file(name)) } }
+
+    func save(_ s: EditingScript) throws {
+        let name = s.fileName
+        try scriptFolder.save(name, s.text, replacing: s.original)
+        // Hosts refer to login scripts by name.
+        if let old = s.original, old != name, hosts.contains(where: { $0.loginScript == old }) {
+            for i in hosts.indices where hosts[i].loginScript == old { hosts[i].loginScript = name }
+            save()
+        }
+        reloadScripts()
+    }
+
+    func trashScript(_ name: String) { attempt { try scriptFolder.trash(name) }; reloadScripts() }
 
     // MARK: Recording
 
@@ -149,6 +192,38 @@ final class AppState: ObservableObject {
                 : "這個連線已經結束,請先重新連線。"
         }
         focusTerminal()
+    }
+
+    // MARK: Files
+
+    func openFiles() {
+        guard let host = currentSession?.host, let launch = try? Launch.sftp(host), browsers[launch] == nil else { return }
+        browsers[launch] = FileBrowser(host: host, launch: launch) { [weak self] in self?.pruneBrowsers() }
+    }
+
+    func closeFiles(_ b: FileBrowser) {
+        guard !b.isTransferring else {
+            let alert = NSAlert()
+            alert.messageText = "還有檔案正在傳輸"
+            alert.informativeText = "中斷連線會取消傳輸。"
+            alert.addButton(withTitle: "中斷")
+            alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+            if alert.runModal() == .alertFirstButtonReturn { drop(b) }
+            return
+        }
+        drop(b)
+    }
+
+    private func drop(_ b: FileBrowser) {
+        b.disconnect()
+        browsers = browsers.filter { $0.value !== b }
+    }
+
+    /// Ends connections whose terminals are all closed, once their transfers are done.
+    private func pruneBrowsers() {
+        guard !browsers.isEmpty else { return }
+        let used = Set(tabs.flatMap(\.root.sessions).compactMap { try? Launch.sftp($0.host) })
+        for (launch, b) in browsers where !used.contains(launch) && !b.isTransferring { drop(b) }
     }
 
     // MARK: Forwards
@@ -231,7 +306,7 @@ final class AppState: ObservableObject {
 
     var currentIndex: Int? { tabs.firstIndex { $0.id == selectedTab } }
     var currentSession: Session? { currentIndex.flatMap { tabs[$0].focusedSession } }
-    var liveCount: Int { allSessions.filter(\.isLive).count }
+    var liveCount: Int { allSessions.filter(\.isLive).count + browsers.values.filter(\.isTransferring).count }
     private var allSessions: [Session] { tabs.flatMap(\.root.sessions) + tunnels.values }
 
     private func makeSession(_ host: Host) -> Session {
@@ -281,6 +356,7 @@ final class AppState: ObservableObject {
         } else {
             removeTab(at: i)
         }
+        pruneBrowsers()
         focusTerminal()
     }
 
@@ -288,10 +364,11 @@ final class AppState: ObservableObject {
         guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs[i].root.sessions.forEach { $0.close() }
         removeTab(at: i)
+        pruneBrowsers()
         focusTerminal()
     }
 
-    func closeAll() { allSessions.forEach { $0.close() } }
+    func closeAll() { allSessions.forEach { $0.close() }; browsers.values.forEach { $0.disconnect() } }
 
     private func removeTab(at i: Int) {
         let wasSelected = tabs[i].id == selectedTab

@@ -3,13 +3,16 @@ import Foundation
 /// How a host is reached. Every kind resolves to a plain argv that runs in a PTY,
 /// so anything that works in a terminal works here.
 enum HostKind: String, Codable, CaseIterable, Identifiable {
-    case ssh, gcloud, command, local
+    case ssh, gcloud, telnet, serial, mainframe, command, local
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .ssh: return "SSH"
         case .gcloud: return "gcloud"
+        case .telnet: return "Telnet"
+        case .serial: return "序列埠"
+        case .mainframe: return "大型主機(TN3270)"
         case .command: return "自訂指令"
         case .local: return "本機終端"
         }
@@ -19,6 +22,9 @@ enum HostKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .ssh: return "server.rack"
         case .gcloud: return "cloud"
+        case .telnet: return "network"
+        case .serial: return "cable.connector"
+        case .mainframe: return "building.columns"
         case .command: return "chevron.left.forwardslash.chevron.right"
         case .local: return "laptopcomputer"
         }
@@ -62,6 +68,14 @@ struct Host: Codable, Identifiable, Equatable {
     /// Command to run on the remote side after login (ssh / gcloud).
     var remoteCommand = ""
 
+    var serial = SerialSettings()
+    var useTLS = true
+    var luName = ""
+    /// Extra flags for c3270.
+    var extraArgs = ""
+    /// Script to run each time the session starts.
+    var loginScript = ""
+
     init() {}
 
     init(name: String, kind: HostKind) {
@@ -89,6 +103,11 @@ struct Host: Codable, Identifiable, Equatable {
         gcloudArgs = try s(.gcloudArgs)
         command = try s(.command)
         remoteCommand = try s(.remoteCommand)
+        serial = try c.decodeIfPresent(SerialSettings.self, forKey: .serial) ?? SerialSettings()
+        useTLS = try c.decodeIfPresent(Bool.self, forKey: .useTLS) ?? true
+        luName = try s(.luName)
+        extraArgs = try s(.extraArgs)
+        loginScript = ScriptFolder.normalized(try s(.loginScript))
     }
 
     var displayName: String {
@@ -101,6 +120,8 @@ struct Host: Codable, Identifiable, Equatable {
         switch kind {
         case .ssh: return (user.isEmpty ? "" : user + "@") + address + (port.isEmpty ? "" : ":" + port)
         case .gcloud: return [project, zone].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .telnet, .mainframe: return address + (port.isEmpty ? "" : ":" + port)
+        case .serial: return address.replacingOccurrences(of: "/dev/cu.", with: "") + " · " + serial.summary
         case .command: return command
         case .local: return "登入 shell"
         }

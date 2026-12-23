@@ -150,6 +150,224 @@ let logged = try! String(contentsOf: r1.url, encoding: .utf8)
 check(logged.contains("] hello\n") && logged.contains("] partial\n") && logged.hasSuffix("停止記錄 ---\n"), "log content")
 check((try! FileManager.default.attributesOfItem(atPath: r1.url.path)[.posixPermissions] as? Int) == 0o600, "log is private")
 
+// Telnet
+var tc = TelnetCodec(columns: 255, rows: 40)
+check(tc.encode(Array("hi\n".utf8)) == Array("hi\r\n".utf8) && !tc.characterMode, "telnet line mode sends CR LF")
+var tr = tc.receive([65, 255, 251, 1, 255, 251, 3, 66])
+check(tr.output == [65, 66] && tr.reply == [255, 253, 1, 255, 253, 3] && tc.characterMode, "telnet accepts echo and SGA")
+check(tc.receive([255, 251, 1]).reply.isEmpty, "telnet does not loop on repeated WILL")
+check(tc.encode([13, 255]) == [13, 0, 255, 255], "telnet escapes CR and IAC")
+check(tc.receive([255, 253, 31]).reply == [255, 251, 31, 255, 250, 31, 0, 255, 255, 0, 40, 255, 240], "telnet window size, 255 doubled")
+check(tc.receive([255, 253, 24]).reply == [255, 251, 24], "telnet offers terminal type")
+check(tc.receive([255, 250, 24]).reply.isEmpty && tc.receive([1, 255, 240]).reply == [255, 250, 24, 0] + Array("XTERM-256COLOR".utf8) + [255, 240], "telnet terminal type, split subnegotiation")
+check(tc.receive([255, 253, 99, 255, 251, 98]).reply == [255, 252, 99, 255, 254, 98], "telnet refuses unknown options")
+check(tc.receive([13, 0, 255, 255, 13, 10]).output == [13, 255, 13, 10], "telnet unescapes data")
+check(tc.receive([255, 252, 1]).reply == [255, 254, 1] && !tc.characterMode, "telnet echo off")
+check(tc.resize(columns: 255, rows: 40).isEmpty && !tc.resize(columns: 80, rows: 24).isEmpty, "telnet resize only on change")
+
+// New host kinds
+check(args { $0.kind = .telnet; $0.address = "sw1"; $0.user = "ignored" } == ["bolt-connect", "telnet", "sw1", "23"], "telnet launch")
+check(args { $0.kind = .telnet; $0.address = "-x" } == nil, "telnet rejects option injection")
+check(args { $0.kind = .serial; $0.address = "/dev/cu.usb"; $0.serial.baud = 115200 }?.prefix(4) == ["bolt-connect", "serial", "/dev/cu.usb", "--baud=115200"], "serial launch")
+check(args { $0.kind = .serial } == nil, "serial needs a device")
+var ss = SerialSettings(); ss.baud = 250000; ss.parity = .odd; ss.stopBits = 2; ss.dataBits = 7; ss.flow = .hardware; ss.enter = .crlf; ss.localEcho = true
+check((try? SerialSettings(arguments: ss.arguments)) == ss && ss.summary == "250000 7O2", "serial settings round trip")
+check((try? SerialSettings(arguments: ["--baud=0"])) == nil, "rejects bad baud rate")
+check(args { $0.kind = .mainframe; $0.address = "mvs"; $0.port = "992"; $0.luName = "LU1"; $0.extraArgs = "-model 3279-4" } == ["c3270", "-model", "3279-4", "L:LU1@mvs:992"], "3270 launch")
+check(args { $0.kind = .mainframe; $0.address = "::1"; $0.useTLS = false } == ["c3270", "[::1]"], "3270 IPv6 without TLS")
+
+// Scripts
+final class FakeTerminal: ScriptTerminal {
+    var sent: [String] = []; var onSend: ((String) -> Void)?
+    func scriptSend(_ text: String) { sent.append(text); onSend?(text) }
+    func scriptBreak() { sent.append("<break>") }
+    func scriptScreen() -> String { "SCREEN" }
+    func scriptAsk(_ message: String, secret: Bool, initial: String) -> String? { secret ? "pw" : nil }
+}
+let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+func external(_ source: String, _ language: ScriptLanguage) -> ScriptRunner.Source {
+    let file = dir.appendingPathComponent("s\(UUID().uuidString).\(language.rawValue)")
+    try! source.write(to: file, atomically: true, encoding: .utf8)
+    return .program(file: file, support: here.appendingPathComponent("Resources/scripting"), helper: here.appendingPathComponent("build/bolt-connect"),
+                    environment: { ProcessInfo.processInfo.environment })
+}
+func script(_ source: String, _ language: ScriptLanguage = .javaScript, feed: [String] = [], reply: ((String) -> String?)? = nil, during: ((ScriptRunner) -> Void)? = nil) -> (ScriptRunner.Outcome?, [String], [String]) {
+    let t = FakeTerminal(); var outcome: ScriptRunner.Outcome?, logs: [String] = []
+    let r = ScriptRunner(source: language == .javaScript ? .javaScript(source) : external(source, language), info: ["name": "h1"], terminal: t, onLog: { logs += $0.components(separatedBy: "\n") }, onEnd: { outcome = $0 })
+    t.onSend = { s in if let a = reply?(s) { r.receive(Array(a.utf8)) } }
+    feed.forEach { r.receive(Array($0.utf8)) }
+    r.start(); during?(r)
+    let end = Date().addingTimeInterval(8)
+    while outcome == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    return (outcome, t.sent, logs)
+}
+var sr = script("waitFor('login:'); sendLine('admin'); waitFor(/pass\\w+:/i); sendLine(askPassword('x')); log(host.name)", feed: ["\u{1b}[1mlog", "in: "], reply: { $0 == "admin\r" ? "Password: " : nil })
+check(sr.0 == .finished && sr.1 == ["admin\r", "pw\r"] && sr.2 == ["h1"], "script logs in")
+sr = script("sendLine('show ver'); waitFor('show ver'); log(readUntil(/^#/m).trim()); log(ask('?') === null)", reply: { _ in "show ver\r\nIOS 15\r\n#" })
+check(sr.0 == .finished && sr.2 == ["IOS 15", "true"], "script reads command output")
+sr = script("log(expect(['b', /a(\\d)/], 1)); log(waitFor(/c(\\d)/)[1]); log(expect(['zzz'], 0.05))", feed: ["xx a1 b c7"])
+check(sr.0 == .finished && sr.2 == ["1", "7", "-1"], "script expect picks the earliest match")
+sr = script("var x = 1;\nwaitFor('never', 0.05);\nsendLine('danger')")
+if case .failed(let m)? = sr.0 { check(m.contains("第 2 行") && m.contains("never") && sr.1.isEmpty, "script stops on timeout") } else { check(false, "script stops on timeout") }
+sr = script("try { waitFor('never') } catch (e) {} sendLine('after stop')", during: { r in DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { r.stop() } })
+check(sr.0 == .stopped && sr.1.isEmpty, "stopped script cannot send again")
+sr = script("sleep(60)", during: { r in DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { r.sessionEnded() } })
+check(sr.0 == .failed("第 1 行:Error: 連線已結束"), "script ends with its session")
+sr = script("sendLine(ask('?')); sendLine('next')")
+check(sr.0 == .failed("第 1 行:Error: 已取消,沒有送出任何文字") && sr.1.isEmpty, "cancelled prompt sends nothing")
+sr = script("sendLine()")
+check(sr.0 == .finished && sr.1 == ["\r"], "sendLine without text presses Return")
+sr = script("foo(")
+if case .failed? = sr.0 { check(true, "syntax error reported") } else { check(false, "syntax error reported") }
+// The same scenarios in Python and shell
+let devices: (String) -> String? = { $0 == "admin\r" ? "Password: " : $0 == "pw\r" ? "#" : $0 == "show ver\r" ? "show ver\r\nIOS 15 中文\r\n#" : nil }
+sr = script("""
+from bolt import *
+import re
+wait_for("login:"); send_line("admin")
+wait_for(re.compile(r"pass(?P<x>\\w+):", re.I)); send_line(ask_password("x"))
+wait_for("#"); send_line("show ver"); wait_for("show ver")
+print(read_until(re.compile("^#", re.M)).strip())
+print(host.name, screen(), ask("?"), expect(["zzz"], 0.05))
+""", .python, feed: ["\u{1b}[1mlog", "in: "], reply: devices)
+check(sr.0 == .finished && sr.1 == ["admin\r", "pw\r", "show ver\r"] && sr.2 == ["IOS 15 中文", "h1 SCREEN None -1"], "python script: \(sr)")
+sr = script("""
+bolt wait-for "login:"; bolt send-line admin
+bolt wait-for -r '(?i)pass\\w+:' >/dev/null; bolt send-line "$(bolt ask-password x)"
+bolt wait-for "#"; bolt send-line "show ver"; bolt wait-for "show ver"
+echo "v=$(bolt wait-for -r 'IOS (\\S+)')"
+bolt read-until "#"
+echo "$BOLT_HOST_NAME $(bolt screen) $(bolt expect -t 0.05 zzz)"
+""", .shell, feed: ["\u{1b}[1mlog", "in: "], reply: devices)
+check(sr.0 == .finished && sr.1 == ["admin\r", "pw\r", "show ver\r"] && sr.2 == ["v=15", " 中文", "", "h1 SCREEN -1"], "shell script: \(sr)")
+sr = script("bolt wait-for -t 0.05 never\nbolt send-line danger\nsleep 5", .shell)
+check(sr.0 == .failed("等待逾時:never") && sr.1.isEmpty, "shell timeout ends the script without set -e")
+sr = script("bolt send-line \"$(bolt ask '?')\"\nbolt send-line next", .shell)
+check(sr.0 == .failed("已取消") && sr.1.isEmpty, "shell cancelled prompt sends nothing")
+sr = script("bolt send-line -- -x; bolt send '-n  a'", .shell)
+check(sr.1 == ["-- -x\r", "-n  a"], "shell send passes dashes through")
+sr = script("from bolt import *\nsend_line(ask('?'))\nsend_line('next')", .python)
+if case .failed(let m)? = sr.0 { check(m.contains("已取消") && sr.1.isEmpty, "python cancelled prompt sends nothing") } else { check(false, "python cancelled prompt sends nothing") }
+sr = script("import sys\nprint('partial')\nraise ValueError('boom')", .python)
+check(sr.0 == .failed("ValueError: boom") && sr.2.first == "partial" && sr.2.count > 2, "python traceback is kept: \(sr)")
+sr = script("import sys\nfor i in range(200000): print(i)\nsys.exit(3)", .python)
+check(sr.0 == .failed("結束代碼 3") && sr.2.count == 200_000 && sr.2.last == "199999", "large output arrives whole and in order")
+var began = Date()
+sr = script("while True: pass", .python, during: { r in DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { r.stop() } })
+check(sr.0 == .stopped && Date().timeIntervalSince(began) < 3, "python busy loop can be stopped")
+began = Date()
+sr = script("trap '' TERM\nsleep 77 & while :; do :; done", .shell, during: { r in DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { r.stop() } })
+check(sr.0 == .stopped && Date().timeIntervalSince(began) < 4, "script ignoring TERM is killed")
+sr = script("#!/usr/bin/env python3\nprint(6*7)", .shell)
+check(sr.0 == .finished && sr.2 == ["42"], "shebang wins over extension")
+sr = script("#!/no/such\n", .shell)
+check(sr.0 == .failed("找不到 /no/such,無法執行這個腳本"), "missing interpreter")
+check(!FileManager.default.fileExists(atPath: here.path + "/Resources/scripting/__pycache__"), "python writes nothing next to the module")
+check((try? sf.file("bolt.py")) == nil && ScriptFolder.normalized("登入") == "登入.js" && ScriptFolder.normalized("a.sh") == "a.sh", "script names")
+
+// SFTP command lines
+func sftpArgs(_ edit: (inout Host) -> Void) -> [String]? { var h = Host(name: "x", kind: .ssh); edit(&h); return (try? Launch.sftp(h)).map { [$0.program] + $0.args } }
+let sf0 = ["-T", "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-s"]
+check(sftpArgs { $0.address = "h"; $0.user = "u"; $0.port = "2222"; $0.remoteCommand = "tmux a" } == ["ssh"] + sf0 + ["-p", "2222", "--", "u@h", "sftp"], "sftp over ssh")
+check(sftpArgs { $0.kind = .gcloud; $0.address = "vm"; $0.project = "p"; $0.zone = "z"; $0.route = .iap; $0.sshArgs = "-v" } == ["gcloud", "compute", "ssh", "vm", "--project=p", "--zone=z", "--tunnel-through-iap", "--"] + sf0 + ["-v", "sftp"], "sftp over gcloud IAP")
+func pasted(_ c: String) -> [String]? { sftpArgs { $0.kind = .command; $0.command = c } }
+check(pasted("gcloud compute ssh --zone \"a-b\" \"vm\" --tunnel-through-iap --project \"p\"") == ["gcloud", "compute", "ssh", "--zone", "a-b", "vm", "--tunnel-through-iap", "--project", "p", "--"] + sf0 + ["sftp"], "sftp for a pasted gcloud command")
+check(pasted("gcloud beta compute ssh vm -- -A") == ["gcloud", "beta", "compute", "ssh", "vm", "--"] + sf0 + ["-A", "sftp"], "sftp for pasted gcloud beta")
+check(pasted("ssh -p 22 h reboot") == ["ssh"] + sf0 + ["-p", "22", "h", "reboot", "sftp"], "a pasted remote command only becomes a subsystem name")
+check(["gcloud compute ssh vm --command=reboot", "gcloud compute instances delete vm", "ssh h | tee x", "ssh $H", "kubectl exec x", "gcloud compute instances delete ssh", ""].allSatisfy { pasted($0) == nil }, "sftp refuses other commands")
+check(sftpArgs { $0.kind = .telnet; $0.address = "h" } == nil, "no sftp over telnet")
+
+// SFTP against the system's own server, without a network
+let box = dir.appendingPathComponent("sftp"), remoteDir = box.appendingPathComponent("remote 遠端"), localDir = box.appendingPathComponent("local")
+try! FileManager.default.createDirectory(at: remoteDir, withIntermediateDirectories: true)
+try! FileManager.default.createDirectory(at: localDir, withIntermediateDirectories: true)
+var ended: String?? = nil
+func connectSFTP(_ program: String = "/usr/libexec/sftp-server", _ args: [String] = []) -> SFTPConnection {
+    try! SFTPConnection(Launch(program: program, args: args), program: program, helper: here.appendingPathComponent("build/bolt-connect"),
+                        environment: ProcessInfo.processInfo.environment, ask: { _ in nil }, onEnd: { ended = .some($0) })
+}
+func problem(_ work: () throws -> Void) -> String? { do { try work(); return nil } catch { return error is CancellationError ? "cancelled" : error.localizedDescription } }
+func put(_ url: URL, _ text: String, _ mode: Int = 0o644) { try! text.write(to: url, atomically: false, encoding: .utf8); chmod(url.path, mode_t(mode)) }
+func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+func mode(_ url: URL) -> Int { var s = stat(); return lstat(url.path, &s) == 0 ? Int(s.st_mode & 0o7777) : -1 }
+func leftovers(_ url: URL) -> Int { FileManager.default.enumerator(atPath: url.path)!.filter { ($0 as! String).contains(".bolt-part") }.count }
+let link = connectSFTP(), sftp = link.client
+try! sftp.start()
+let base = try! sftp.realpath(RemotePath(remoteDir.path))
+var tp = TransferProgress()
+func transfer() -> SFTPTransfer { tp = TransferProgress(); return SFTPTransfer(client: sftp, progress: tp) }
+
+var noise = Data(count: 30_000_001); noise.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+let bigFile = localDir.appendingPathComponent("大檔 a.bin"); try! noise.write(to: bigFile); chmod(bigFile.path, 0o750)
+began = Date()
+check(problem { try transfer().upload([bigFile], to: base, replacing: []) } == nil && tp.snapshot.failures.isEmpty, "sftp upload")
+let remoteBig = remoteDir.appendingPathComponent("大檔 a.bin")
+check((try? Data(contentsOf: remoteBig)) == noise && mode(remoteBig) == 0o750 && tp.snapshot.bytes == 30_000_001 && tp.snapshot.files == 1, "sftp upload is exact and keeps the mode")
+let listed = try! sftp.list(base)
+check(listed.map(\.name) == ["大檔 a.bin"] && listed[0].attributes.size == 30_000_001, "sftp list")
+var fetched: [URL] = []
+check(problem { fetched = try transfer().download(listed, to: localDir) } == nil && fetched.map(\.lastPathComponent) == ["大檔 a 2.bin"] && (try? Data(contentsOf: fetched[0])) == noise, "sftp download never overwrites")
+check(Date().timeIntervalSince(began) < 10, "sftp speed")
+
+put(localDir.appendingPathComponent("conf"), "new"); put(remoteDir.appendingPathComponent("conf"), "old", 0o640)
+_ = problem { try transfer().upload([localDir.appendingPathComponent("conf")], to: base, replacing: []) }
+check(text(remoteDir.appendingPathComponent("conf")) == "old" && tp.snapshot.failures == ["conf:遠端已有同名檔案,沒有覆蓋"], "sftp does not overwrite unasked: \(tp.snapshot.failures)")
+symlink("conf", remoteDir.appendingPathComponent("lnk").path)
+put(localDir.appendingPathComponent("lnk"), "via link")
+_ = problem { try transfer().upload([localDir.appendingPathComponent("lnk")], to: base, replacing: ["lnk"]) }
+check(text(remoteDir.appendingPathComponent("conf")) == "via link" && mode(remoteDir.appendingPathComponent("conf")) == 0o640 && (try? FileManager.default.destinationOfSymbolicLink(atPath: remoteDir.path + "/lnk")) == "conf", "sftp replace keeps links and mode")
+let ro = remoteDir.appendingPathComponent("ro"); try! FileManager.default.createDirectory(at: ro, withIntermediateDirectories: true)
+put(ro.appendingPathComponent("conf"), "old and longer"); chmod(ro.path, 0o555)
+_ = problem { try transfer().upload([localDir.appendingPathComponent("conf")], to: base.appending("ro"), replacing: ["conf"]) }
+check(text(ro.appendingPathComponent("conf")) == "new" && tp.snapshot.failures.isEmpty, "sftp replaces in place in a read-only folder")
+_ = problem { try transfer().upload([localDir.appendingPathComponent("lnk")], to: base.appending("ro"), replacing: []) }
+check(tp.snapshot.failures == ["lnk:沒有權限"], "sftp permission error")
+chmod(ro.path, 0o755)
+
+let tree = localDir.appendingPathComponent("tree"); try! FileManager.default.createDirectory(at: tree.appendingPathComponent("子/空"), withIntermediateDirectories: true)
+for i in 0..<300 { put(tree.appendingPathComponent("子/f\(i)"), String(repeating: "\(i)", count: i * 300)) }
+put(tree.appendingPathComponent("run.sh"), "x", 0o755); put(tree.appendingPathComponent("zero"), "")
+symlink("..", tree.appendingPathComponent("loop").path); symlink("run.sh", tree.appendingPathComponent("ok").path); mkfifo(tree.appendingPathComponent("pipe").path, 0o600)
+_ = problem { try transfer().upload([tree], to: base, replacing: []) }
+check(tp.snapshot.files == 303 && tp.snapshot.failures.sorted() == ["tree/loop:略過連到資料夾的捷徑", "tree/pipe:不是一般檔案,已略過"], "sftp folder upload: \(tp.snapshot.files) \(tp.snapshot.failures)")
+let remoteTree = remoteDir.appendingPathComponent("tree")
+symlink("..", remoteTree.appendingPathComponent("loop").path); symlink("gone", remoteTree.appendingPathComponent("dead").path); mkfifo(remoteTree.appendingPathComponent("pipe").path, 0o600)
+let back = box.appendingPathComponent("back"); try! FileManager.default.createDirectory(at: back, withIntermediateDirectories: true)
+_ = problem { fetched = try transfer().download(try sftp.list(base).filter { $0.name == "tree" }, to: back) }
+check(tp.snapshot.files == 303 && tp.snapshot.failures.count == 3 && (0..<300).allSatisfy { text(back.appendingPathComponent("tree/子/f\($0)")) == String(repeating: "\($0)", count: $0 * 300) }
+      && mode(back.appendingPathComponent("tree/run.sh")) == 0o755 && FileManager.default.fileExists(atPath: back.path + "/tree/子/空"), "sftp folder download: \(tp.snapshot.failures)")
+put(tree.appendingPathComponent("run.sh"), "changed", 0o755)
+_ = problem { try transfer().upload([tree], to: base, replacing: ["tree"]) }
+check(text(remoteTree.appendingPathComponent("run.sh")) == "changed" && FileManager.default.fileExists(atPath: remoteTree.path + "/dead") == false && tp.snapshot.files == 303, "sftp folder merge")
+
+func interrupted(_ action: @escaping () -> Void) -> Thread { let t = Thread { while tp.snapshot.bytes < 2_000_000 { usleep(200) }; action() }; return t }
+let up = transfer(); interrupted { tp.cancel() }.start()
+check(problem { try up.upload([bigFile], to: base, replacing: ["大檔 a.bin"]) } == "cancelled" && (try? Data(contentsOf: remoteBig)) == noise, "cancelled upload keeps the old file")
+let down = transfer(); interrupted { tp.cancel() }.start()
+check(problem { _ = try down.download(listed, to: back) } == "cancelled" && !FileManager.default.fileExists(atPath: back.path + "/大檔 a.bin"), "cancelled download leaves nothing")
+check(leftovers(box) == 0, "no temporary files left")
+check((try? sftp.list(base.appending("nope"))) == nil && problem { _ = try sftp.list(base.appending("nope")) } == "找不到檔案或資料夾", "sftp missing folder")
+check(!RemoteEntry.isSafe(Array("../x".utf8)) && !RemoteEntry.isSafe(Array("..".utf8)) && RemoteEntry.isSafe(Array("..x".utf8)), "unsafe remote names are dropped")
+check(RemotePath("/a/b").parent == RemotePath("/a") && RemotePath("/a").parent.isRoot && RemotePath("/").appending("x") == RemotePath("/x"), "remote paths")
+let lost = transfer(); interrupted { link.close() }.start()
+check(problem { _ = try lost.download(listed, to: back) } == "SFTP 連線已中斷" && leftovers(back) == 0, "lost connection fails the transfer")
+func untilEnded() { let end = Date().addingTimeInterval(5); while ended == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
+untilEnded(); check(ended == .some(nil), "closing is not an error"); ended = nil
+let chatty = connectSFTP("/bin/sh", ["-c", "echo Welcome to this server; sleep 1"])
+check(problem { try chatty.client.start() }?.contains("啟動檔") == true, "text from a login script is explained"); chatty.close(); untilEnded(); ended = nil
+let refused = connectSFTP("/bin/sh", ["-c", "echo 'u@h: Permission denied (publickey).' >&2; echo 'ERROR: (gcloud.compute.ssh) [/usr/bin/ssh] exited with return code [255].' >&2; exit 255"])
+check(problem { try refused.client.start() } != nil, "failed login"); untilEnded()
+check(ended == .some("u@h: Permission denied (publickey)."), "failed login shows ssh's own message: \(String(describing: ended))")
+
+var pt = PlainText(); check("中\u{1b}]0;t\u{7}文\r\n".utf8.map { pt.feed([$0]) }.joined() == "中文\n", "plain text survives any chunk boundary")
+
+let sf = ScriptFolder(url: dir.appendingPathComponent("Scripts"))
+try! sf.save("登入", "1", replacing: nil); try! sf.save("b", "2", replacing: nil)
+check((try? sf.save("b", "x", replacing: "登入")) == nil && (try? sf.read("b")) == "2", "script rename does not overwrite another")
+try! sf.save("c", "3", replacing: "登入")
+check(sf.names() == ["b.js", "c.js"] && (try? sf.read("c")) == "3", "script rename")
+check((try? sf.file("../x")) == nil && (try? sf.file("")) == nil, "script names stay in the folder")
+
 try? FileManager.default.removeItem(at: dir)
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -25,6 +25,11 @@ struct Palette: View {
                 out.append(Item(id: s.id.uuidString, title: s.displayName, detail: "執行片段", symbol: "text.badge.plus") { state.send(s, run: true) })
             }
         }
+        if state.currentSession?.isLive == true {
+            for name in state.scripts where q.isEmpty || name.localizedCaseInsensitiveContains(q) {
+                out.append(Item(id: "script/" + name, title: name, detail: "執行腳本", symbol: "applescript") { state.runScript(name) })
+            }
+        }
         if !q.isEmpty {
             var h = Host(name: "", kind: .command)
             h.command = q
@@ -41,7 +46,7 @@ struct Palette: View {
         ZStack(alignment: .top) {
             UIColor.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: dismiss)
             VStack(spacing: 0) {
-                TextField("搜尋主機與片段,或輸入 gcloud compute ssh …", text: $query)
+                TextField("搜尋主機、片段與腳本,或輸入 gcloud compute ssh …", text: $query)
                     .textFieldStyle(.plain).font(.title3).padding(14)
                     .focused($focused)
                     .onSubmit { pick(items) }

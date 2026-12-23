@@ -32,7 +32,10 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             self?.forwardIsUp = true
             self?.reconnect.connected()
         }
-        view.onData = { [weak self] in self?.recorder?.append(Array($0)) }
+        view.onData = { [weak self] in let bytes = Array($0)
+            self?.recorder?.append(bytes)
+            self?.script?.receive(bytes)
+        }
         view.onReturnWhenEnded = { [weak self] in self?.start() }
         start()
     }
@@ -55,7 +58,72 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         } catch { onRecordingError?(error) }
     }
 
+    // MARK: Scripts
+
+    private var script: ScriptRunner?
+    /// The open ask() sheet, closed when the script stops.
+    fileprivate var question: NSWindow?
+    @Published private(set) var scriptName: String?
+    /// The last lines the script logged or printed.
+    @Published private(set) var scriptLog: [String] = []
+    @Published private(set) var scriptError: String?
+    @Published private(set) var scriptRunning = false
+
+    func runScript(_ name: String) throws {
+        let source = try Self.source(name)
+        stopScript()
+        scriptName = name
+        scriptLog = []
+        scriptError = nil
+        scriptRunning = true
+        var runner: ScriptRunner!
+        runner = ScriptRunner(source: source,
+                              info: ["name": host.displayName, "address": host.address, "user": host.user], terminal: self,
+                              onLog: { [weak self] in if self?.script === runner { self?.appendLog($0) } },
+                              onEnd: { [weak self] outcome in
+            defer { runner = nil }
+            guard let self, self.script === runner else { return }
+            self.script = nil
+            self.scriptRunning = false
+            if case .failed(let message) = outcome { self.scriptError = message }
+            else if self.scriptLog.isEmpty { self.scriptName = nil } // otherwise leave its output readable
+        })
+        script = runner
+        runner.start()
+    }
+
+    func stopScript() {
+        script?.stop()
+        script = nil
+        question.map { $0.sheetParent?.endSheet($0, returnCode: .cancel) }
+        dismissScript()
+    }
+
+    func dismissScript() { scriptName = nil; scriptError = nil; scriptRunning = false }
+
+    private func appendLog(_ text: String) {
+        scriptLog = Array((scriptLog + text.components(separatedBy: "\n").suffix(500)).suffix(500))
+    }
+
+    private static func source(_ name: String) throws -> ScriptRunner.Source {
+        let folder = ScriptFolder.standard, text = try folder.read(name)
+        if ScriptLanguage(name: name) == .javaScript { return .javaScript(text) }
+        guard let support = Bundle.main.resourceURL?.appendingPathComponent("scripting"),
+              let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError("App 不完整,請重新建置 Bolt") }
+        return .program(file: try folder.file(name), support: support, helper: helper) { ShellEnvironment.shared.wait() }
+    }
+
+    /// Attached before the process starts, so the script sees the very first output.
+    private func runLoginScript() {
+        guard forward == nil, !host.loginScript.isEmpty else { return }
+        do { try runScript(host.loginScript) }
+        catch { stopScript(); scriptName = host.loginScript; scriptError = error.localizedDescription }
+    }
+
     // MARK: Process
+
+    var canSendBreak: Bool { state == .running && (host.kind == .serial || host.kind == .telnet) }
+    func sendBreak() { if canSendBreak { kill(view.process.shellPid, SIGUSR1) } }
 
     private var reconnect = ReconnectPolicy()
     private var retry: DispatchWorkItem?
@@ -82,9 +150,14 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             do {
                 if let conflict = self.forward.flatMap(PortCheck.conflict) { throw LaunchError(conflict) }
                 let launch = try Launch.resolve(self.host, shell: ShellEnvironment.shared.shell, forward: self.forward)
-                guard let path = ShellEnvironment.find(launch.program, in: env) else {
+                let found = launch.program == Launch.helper
+                    ? Bundle.main.url(forAuxiliaryExecutable: Launch.helper)?.path
+                    : ShellEnvironment.find(launch.program, in: env)
+                guard let path = found else {
+                    if launch.program == "c3270" { throw LaunchError("大型主機連線需要 c3270。請先在終端機執行 brew install x3270。") }
                     throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。")
                 }
+                self.runLoginScript()
                 self.view.startProcess(executable: path, args: launch.args,
                                        environment: ShellEnvironment.terminalEnvironment(env),
                                        currentDirectory: NSHomeDirectory())
@@ -100,6 +173,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     func close() {
         closed = true
         retry?.cancel()
+        stopScript()
         setRecording(false)
         guard view.process.running else { return }
         let pid = view.process.shellPid
@@ -136,8 +210,10 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         view.isEnded = true
         forwardIsUp = false
         guard let forward else {
-            // Let the last output reach the log first.
+            let runner = script
+            // Let the last output reach the log and script first.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                runner?.sessionEnded()
                 if self?.isLive == false { self?.recorder?.note(reason) }
             }
             return
@@ -184,6 +260,36 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             let code = (status >> 8) & 0xff
             end(code == 0 ? "連線已結束" : "連線已中斷(結束代碼 \(code))", exitCode: code)
         }
+    }
+}
+
+extension Session: ScriptTerminal {
+    func scriptSend(_ text: String) { DispatchQueue.main.async { if self.state == .running { self.view.send(txt: text) } } }
+    func scriptBreak() { DispatchQueue.main.async { self.sendBreak() } }
+
+    func scriptScreen() -> String {
+        DispatchQueue.main.sync {
+            let t = view.terminal!
+            return (0..<t.rows).map { t.getLine(row: $0)?.translateToString(trimRight: true) ?? "" }.joined(separator: "\n")
+        }
+    }
+
+    /// Blocks the script, not the app: other sessions keep running behind the sheet.
+    func scriptAsk(_ message: String, secret: Bool, initial: String) -> String? {
+        let done = DispatchSemaphore(value: 0)
+        var answer: String?
+        DispatchQueue.main.async {
+            guard self.scriptName != nil, let window = self.view.window ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else {
+                done.signal(); return
+            }
+            self.question = askSheet(message, info: "腳本「\(self.scriptName ?? "")」· \(self.host.displayName)", field: (secret, initial), ok: "好", on: window) {
+                answer = $0
+                self.question = nil
+                done.signal()
+            }
+        }
+        done.wait()
+        return answer
     }
 }
 

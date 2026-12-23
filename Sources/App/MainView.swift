@@ -25,7 +25,7 @@ struct MainView: View {
                     Button { state.openLocal() } label: { Label("本機終端", systemImage: "terminal") }.help("本機終端 ⌘T")
                     Button { state.split(vertical: true) } label: { Label("分割", systemImage: "rectangle.split.2x1") }
                         .help("向右分割 ⌘D").disabled(state.tabs.isEmpty)
-                    Button { state.showTools.toggle() } label: { Label("工具", systemImage: "sidebar.right") }.help("Snippets 與轉發")
+                    Button { state.showTools.toggle() } label: { Label("工具", systemImage: "sidebar.right") }.help("Snippets、腳本、轉發與檔案")
                 }
             }
         }
@@ -33,6 +33,7 @@ struct MainView: View {
             ToolsPanel().inspectorColumnWidth(min: 240, ideal: 290, max: 420)
         }
         .sheet(item: $state.editingSnippet) { SnippetEditor(snippet: $0) }
+        .sheet(item: $state.editingScript) { ScriptEditor(script: $0) }
         .sheet(item: $state.editingForward) { ForwardEditor(forward: $0) }
         .sheet(item: $state.shownTunnel) { TunnelTerminal(session: $0) }
         .overlay { if state.showPalette { Palette() } }
@@ -223,6 +224,7 @@ struct SessionView: View {
             TerminalHost(view: session.view)
                 .padding(.leading, 8).padding(.top, 6)
                 .opacity(dimmed ? 0.6 : 1)
+            ScriptBar(session: session)
             if case .ended(let reason) = session.state {
                 HStack {
                     Text(reason).lineLimit(3).help("在終端按 Enter 也能重新連線")

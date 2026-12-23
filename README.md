@@ -23,6 +23,9 @@
 |---|---|
 | SSH | 呼叫系統的 `ssh`。`~/.ssh/config` 的主機會自動列出,`ProxyCommand`、`Match`、agent 全部照常運作 |
 | gcloud | `gcloud compute ssh`,可選 IAP 或內部 IP,也能從專案匯入 VM |
+| Telnet | 內建,支援視窗大小、終端類型與 Break。沒有加密,只用在信任的網路 |
+| 序列埠 | USB 轉序列線等裝置,可設鮑率、同位檢查、流量控制與 Enter 送出的字元 |
+| 大型主機 | TN3270,需要先安裝 `c3270`:`brew install x3270` |
 | 自訂指令 | 任意指令,用你的登入 shell 執行,alias 和 function 都可用 |
 | 本機終端 | 登入 shell |
 
@@ -40,13 +43,82 @@
 | ⌘W | 關閉窗格 |
 | ⌘F | 搜尋輸出 |
 | ⌘⇧L | 開始或停止記錄 |
-| ⌘⇧S / ⌘⇧F | Snippets / 轉發側面板 |
+| ⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E | Snippets / 腳本 / 轉發 / 檔案側面板 |
+| ⌘⇧B | 送出 Break(Telnet、序列埠) |
 | Enter | 連線中斷後重新連線 |
 
 ## Snippets
 
 ⌘⇧S 開啟側面板。▶ 會在目前的終端執行,旁邊的按鈕只插入文字、不按 Enter;右鍵可以送到分頁裡的所有窗格。
 在 ⌘K 裡也能搜尋並執行片段。多行片段執行時會逐行送出。
+
+## 腳本自動化
+
+⌘⇧J 開啟側面板。腳本可以用 Python、Shell 或 JavaScript 寫,功能相同:
+
+```python
+from bolt import *
+import re
+
+wait_for("Username:")
+send_line("admin")
+wait_for("Password:")
+send_line(ask_password("設備密碼"))   # 不會存檔
+wait_for("#")
+send_line("show version")
+print("版本", re.search(r"Version (\S+)", read_until("#"))[1])
+```
+
+```bash
+bolt wait-for "Username:"
+bolt send-line "admin"
+bolt wait-for "Password:"
+bolt send-line "$(bolt ask-password "設備密碼")"
+bolt wait-for "#"
+bolt send-line "show version"
+echo "版本 $(bolt wait-for -r 'Version (\S+)')"
+```
+
+```js
+waitFor("Username:");
+sendLine("admin");
+waitFor("Password:");
+sendLine(askPassword("設備密碼"));
+```
+
+| Python | Shell(`bolt …`) | JavaScript | 用途 |
+|---|---|---|---|
+| `send` / `send_line` | `send` / `send-line` | `send` / `sendLine` | 送出文字 / 送出並按 Enter |
+| `wait_for(樣式, 秒)` | `wait-for [-r] [-t 秒] 樣式` | `waitFor` | 等文字出現,預設 30 秒。逾時會停止腳本 |
+| `read_until(樣式, 秒)` | `read-until [-r] [-t 秒] 樣式` | `readUntil` | 同上,傳回比對位置之前的輸出 |
+| `expect([樣式…], 秒)` | `expect [-r] [-t 秒] 樣式…` | `expect` | 最先出現的是第幾個(從 0 起),逾時為 -1 |
+| `ask` / `ask_password` | `ask` / `ask-password` | `ask` / `askPassword` | 跳出輸入框 |
+| `screen` / `sleep` / `log` / `send_break` | `screen` / `sleep` / `log` / `send-break` | `screen` / `sleep` / `log` / `sendBreak` | 目前畫面 / 等待 / 顯示狀態 / 送出 Break |
+| `host.name` `.address` `.user` | `$BOLT_HOST_NAME` `_ADDRESS` `_USER` | `host.name` `.address` `.user` | 目前主機的設定 |
+
+- 樣式可以是正規表示式:Python 用 `re.compile()`,Shell 加 `-r`,JavaScript 用 `/…/`。
+- 按取消時,Python 和 JavaScript 得到 `None` / `null`,拿去送出會停止腳本;Shell 會直接停止。
+- Shell 的 `bolt` 指令失敗時,Bolt 會終止整個腳本,不需要 `set -e`。Python 會丟出 `BoltError`,可以用 `try` 處理。
+- Python 和 Shell 腳本在**你的電腦**上以你的帳號執行,能讀寫你的檔案,工作目錄是家目錄。只執行你信任的腳本。
+- 有 `#!` 開頭就用它指定的程式(例如 venv 的 Python),否則用 PATH 裡的 `python3` 或 `/bin/bash`。
+- `print`、`echo` 和錯誤訊息會顯示在終端下方,保留最後 500 行。腳本沒有標準輸入,要輸入請用 `ask`。
+
+主機編輯器的「登入時執行腳本」會在每次連線(包含重連)時自動執行。腳本存在
+`~/Library/Application Support/Bolt/Scripts/`,是明文,請不要把密碼寫進去。
+JavaScript 若有完全沒呼叫上述函式的無窮迴圈,無法用「停止」中斷;Python 和 Shell 可以。
+
+## 檔案傳輸(SFTP)
+
+⌘⇧E 開啟側面板,按「連線」瀏覽目前這台主機的檔案。
+
+- 支援 SSH、gcloud(含 IAP)和 `~/.ssh/config` 的主機,也支援直接貼上執行的 `ssh …`、`gcloud compute ssh …`。
+  指令含有 `|`、`$` 等 shell 語法或 `--command` 時不支援。
+- **上傳**:把檔案或資料夾從 Finder 拖進清單,或按「上傳…」。遠端有同名項目時會先詢問。
+- **下載**:雙擊檔案或選取後按「下載」,存到「下載項目」;右鍵可以選其他位置。本機有同名檔案時會存成 `a 2.txt`,不會覆蓋。
+- 傳輸中的內容先寫進 `.bolt-part-…` 暫存檔,完成才換成正式檔名。取代別人擁有的檔案,或資料夾不能寫入時,會直接寫入原檔以保留擁有者,這時中斷會留下不完整的檔案。
+- 連到資料夾的捷徑、named pipe 和裝置檔會略過並列出。
+- 這是另外一條 SSH 連線,所以可能要再輸入一次密碼或 OTP;Bolt 不會儲存。
+- 不支援續傳、刪除、改名和修改權限,請在終端裡操作。
 
 ## Port forwarding
 
@@ -69,6 +141,7 @@
 ## 結構
 
 - `Sources/Core`:主機模型、指令組裝、SSH config、gcloud、片段與轉發,不依賴 UI,由 `Tests/main.swift` 測試
+- `Sources/Connect`:`bolt-connect`,Telnet 與序列埠連線工具,隨 App 附上
 - `Sources/App`:SwiftUI 介面與終端工作階段
 - `Vendor/SwiftTerm`:終端核心(MIT),修改記錄在 `BOLT_CHANGES.md`
 

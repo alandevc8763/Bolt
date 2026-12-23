@@ -38,13 +38,17 @@ struct BoltApp: App {
                 Button("向下分割") { state.split(vertical: false) }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("下一個窗格") { state.cyclePane() }.keyboardShortcut("]")
                 Divider()
+                Button("送出 Break") { state.currentSession?.sendBreak() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift]).disabled(state.currentSession?.host.kind != .serial && state.currentSession?.host.kind != .telnet)
                 Button("開始或停止記錄") { state.currentSession.map { $0.setRecording($0.recorder == nil) } }
                     .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(state.tabs.isEmpty)
                 Toggle("自動記錄新連線", isOn: state.$recordNewSessions)
                 Button("開啟紀錄資料夾") { state.openLogFolder() }
                 Divider()
                 Button("Snippets") { state.toggleTools(.snippets) }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Button("腳本") { state.toggleTools(.scripts) }.keyboardShortcut("j", modifiers: [.command, .shift])
                 Button("轉發") { state.toggleTools(.forwards) }.keyboardShortcut("f", modifiers: [.command, .shift])
+                Button("檔案") { state.toggleTools(.files) }.keyboardShortcut("e", modifiers: [.command, .shift])
                 Divider()
                 Button("下一個分頁") { state.cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
                 Button("上一個分頁") { state.cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
@@ -90,10 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let n = AppState.shared.liveCount
         guard n > 0 else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "還有 \(n) 個連線或轉發正在執行"
+        alert.messageText = "還有 \(n) 個連線、轉發或檔案傳輸正在執行"
         alert.informativeText = "結束 Bolt 會中斷它們。"
         alert.addButton(withTitle: "結束")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 }

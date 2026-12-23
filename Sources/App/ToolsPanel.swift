@@ -1,9 +1,16 @@
 import SwiftUI
 
 enum ToolsTab: String, CaseIterable, Identifiable {
-    case snippets, forwards
+    case snippets, scripts, forwards, files
     var id: String { rawValue }
-    var label: String { self == .snippets ? "Snippets" : "轉發" }
+    var label: String {
+        switch self {
+        case .snippets: return "Snippets"
+        case .scripts: return "腳本"
+        case .forwards: return "轉發"
+        case .files: return "檔案"
+        }
+    }
 }
 
 /// Right-hand panel. The terminal stays visible, so results show up while you click.
@@ -17,13 +24,15 @@ struct ToolsPanel: View {
             Divider()
             switch state.toolsTab {
             case .snippets: SnippetList()
+            case .scripts: ScriptList()
             case .forwards: ForwardList()
+            case .files: FilesPanel()
             }
         }
     }
 }
 
-private struct PanelEmpty: View {
+struct PanelEmpty: View {
     let text: String
     var body: some View {
         Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24)
@@ -31,7 +40,7 @@ private struct PanelEmpty: View {
     }
 }
 
-private struct PanelFooter: View {
+struct PanelFooter: View {
     let title: String, action: () -> Void
     var body: some View {
         Divider()

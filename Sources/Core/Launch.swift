@@ -1,16 +1,13 @@
 import Foundation
 
-struct LaunchError: LocalizedError, Equatable {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
-}
-
 /// The resolved program and arguments for a host. No shell is involved except for
 /// `.command`, so field values can never be reinterpreted as shell syntax.
-struct Launch: Equatable {
+struct Launch: Hashable {
     var program: String
     var args: [String]
+
+    /// Ships inside the app bundle; everything else is looked up in the user's PATH.
+    static let helper = "bolt-connect"
 
     /// With `forward`, the connection only carries that port forward and runs no shell.
     static func resolve(_ host: Host, shell: String, forward: Forward? = nil) throws -> Launch {
@@ -27,13 +24,28 @@ struct Launch: Equatable {
             // Login + interactive so the user's PATH, aliases and functions apply.
             return Launch(program: shell, args: ["-l", "-i", "-c", line])
 
+        case .telnet:
+            let address = try target(host, what: "主機位址", withUser: false)
+            return Launch(program: helper, args: ["telnet", address, try port(host) ?? "23"])
+
+        case .serial:
+            let device = host.address.trimmed
+            guard device.hasPrefix("/dev/") else { throw LaunchError("請選擇序列埠裝置") }
+            return Launch(program: helper, args: ["serial", device] + host.serial.arguments)
+
+        case .mainframe:
+            // c3270 syntax: [L:][LU@]host[:port]
+            var name = try target(host, what: "主機位址", withUser: false)
+            guard !(name + host.luName).contains(where: { $0.isWhitespace || $0 == "@" }) else { throw LaunchError("主機位址或 LU 名稱的格式不正確") }
+            if name.contains(":"), !name.hasPrefix("[") { name = "[\(name)]" }
+            if !host.luName.trimmed.isEmpty { name = host.luName.trimmed + "@" + name }
+            if host.useTLS { name = "L:" + name }
+            if let port = try port(host) { name += ":" + port }
+            return Launch(program: "c3270", args: try ShellWords.split(host.extraArgs) + [name])
+
         case .ssh:
             var args: [String] = []
-            let port = host.port.trimmed
-            if !port.isEmpty {
-                guard let n = Int(port), (1...65535).contains(n) else { throw LaunchError("連接埠必須是 1–65535") }
-                args += ["-p", port]
-            }
+            if let port = try port(host) { args += ["-p", port] }
             if !host.identityFile.trimmed.isEmpty { args += ["-i", expandTilde(host.identityFile.trimmed)] }
             if !host.jumpHost.trimmed.isEmpty { args += ["-J", host.jumpHost.trimmed] }
             args += try forward?.sshArguments() ?? []
@@ -65,6 +77,44 @@ struct Launch: Equatable {
         }
     }
 
+    /// The same connection, but speaking SFTP on standard input and output.
+    static func sftp(_ host: Host) throws -> Launch {
+        // First, because ssh keeps the first value it sees. With -s in front, a remote command
+        // hidden in the user's arguments becomes an unknown subsystem name and is never run.
+        let flags = ["-T", "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
+                     "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-s"]
+        var host = host
+        host.remoteCommand = ""
+        var launch: Launch
+        switch host.kind {
+        case .ssh, .gcloud: launch = try resolve(host, shell: "")
+        case .command:
+            // A pasted "ssh …" or "gcloud compute ssh …", as long as it needs no shell.
+            let line = host.command.trimmed
+            guard !line.contains(where: { "|;&$`<>()*?\n".contains($0) }), let words = try? ShellWords.split(line), let program = words.first else {
+                throw LaunchError(unsupported)
+            }
+            launch = Launch(program: program, args: Array(words.dropFirst()))
+        default: throw LaunchError(unsupported)
+        }
+        switch (launch.program as NSString).lastPathComponent {
+        case "ssh":
+            launch.args = flags + launch.args + ["sftp"]
+        case "gcloud":
+            let separator = launch.args.firstIndex(of: "--") ?? launch.args.count
+            let own = launch.args[..<separator], ssh = launch.args[separator...].dropFirst()
+            guard own.filter({ !$0.hasPrefix("-") }).starts(with: ["compute", "ssh"]) || own.filter({ !$0.hasPrefix("-") }).dropFirst().starts(with: ["compute", "ssh"]),
+                  !own.contains(where: { $0.hasPrefix("--command") || $0 == "--dry-run" || $0 == "--container" || $0.hasPrefix("--container=") }) else {
+                throw LaunchError(unsupported)
+            }
+            launch.args = own + ["--"] + flags + ssh + ["sftp"]
+        default: throw LaunchError(unsupported)
+        }
+        return launch
+    }
+
+    private static let unsupported = "檔案傳輸只支援 SSH 和 gcloud 連線"
+
     /// Copy-pasteable form, shown in the editor as a live preview.
     var preview: String {
         // For custom commands the interesting part is the line itself.
@@ -72,8 +122,15 @@ struct Launch: Equatable {
         return ([program] + args).map(ShellWords.quote).joined(separator: " ")
     }
 
-    private static func target(_ host: Host, what: String) throws -> String {
-        let address = host.address.trimmed, user = host.user.trimmed
+    private static func port(_ host: Host) throws -> String? {
+        let port = host.port.trimmed
+        if port.isEmpty { return nil }
+        guard let n = Int(port), (1...65535).contains(n) else { throw LaunchError("連接埠必須是 1–65535") }
+        return String(n)
+    }
+
+    private static func target(_ host: Host, what: String, withUser: Bool = true) throws -> String {
+        let address = host.address.trimmed, user = withUser ? host.user.trimmed : ""
         guard !address.isEmpty else { throw LaunchError("請輸入\(what)") }
         // A leading dash would be parsed as an option (e.g. -oProxyCommand=…).
         guard !address.hasPrefix("-"), !user.hasPrefix("-") else { throw LaunchError("\(what)與使用者不能以「-」開頭") }

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Controls the terminal a Bolt script runs in. Only works inside a Bolt script.
+if [ -z "$BOLT_HELPER" ]; then
+  echo "bolt:只能在 Bolt 的腳本裡使用" >&2
+  exit 1
+fi
+exec "$BOLT_HELPER" script "$@"
