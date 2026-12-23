@@ -71,3 +71,7 @@
 - `Sources/Core`:主機模型、指令組裝、SSH config、gcloud、片段與轉發,不依賴 UI,由 `Tests/main.swift` 測試
 - `Sources/App`:SwiftUI 介面與終端工作階段
 - `Vendor/SwiftTerm`:終端核心(MIT),修改記錄在 `BOLT_CHANGES.md`
+
+## 授權
+
+Bolt 採用 [MIT 授權](LICENSE)。內含的 SwiftTerm 也是 MIT,版權聲明見 [Vendor/SwiftTerm/LICENSE](Vendor/SwiftTerm/LICENSE)。
