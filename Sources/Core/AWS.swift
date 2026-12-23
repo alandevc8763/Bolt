@@ -1,5 +1,15 @@
 import Foundation
 
+extension Host {
+    /// A host for a command line the user typed or pasted.
+    static func typed(_ line: String) -> Host {
+        if let h = AWS.host(fromCommand: line) { return h }
+        var h = Host(name: "", kind: .command)
+        h.command = line
+        return h
+    }
+}
+
 /// AWS Systems Manager sessions, through the user's own aws CLI and profiles.
 enum AWS {
     struct Instance: Identifiable, Equatable {

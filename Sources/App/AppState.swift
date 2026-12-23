@@ -62,6 +62,20 @@ final class AppState: ObservableObject {
     @Published var editing: Host?
     @Published var errorMessage: String?
     @Published private(set) var snippets: [Snippet] = []
+    @Published private(set) var hostTree = GroupTree()
+    @Published private(set) var snippetTree = GroupTree()
+    /// What the vault shows. It is on screen whenever no tab is selected.
+    @Published var section = VaultSection.hosts
+    @Published var hostGroup = ""
+    @Published var snippetGroup = ""
+    @Published var groupEdit: GroupEdit?
+    @Published var tagEdit: TagEdit?
+    @Published private var aliasTags: [String: [String]] = [:]
+    @Published private(set) var identities: [Identity] = [] { didSet { Identity.all = Dictionary(uniqueKeysWithValues: identities.map { ($0.id, $0) }) } }
+    /// Names of the secrets in the keychain, never the secrets.
+    @Published private(set) var secretNames = Set<String>()
+    /// Changes when the vault should put the cursor in its search field.
+    @Published var searchRequest = 0
     @Published private(set) var forwards: [Forward] = []
     /// Forwards that were started, by forward id. Failed ones stay so their error is visible.
     @Published private(set) var tunnels: [UUID: Session] = [:]
@@ -91,6 +105,10 @@ final class AppState: ObservableObject {
 
     private let hostFile = JSONFile<Host>.standard("hosts.json")
     private let snippetFile = JSONFile<Snippet>.standard("snippets.json")
+    private let hostGroupFile = JSONFile<VaultGroup>.standard("groups.json")
+    private let snippetGroupFile = JSONFile<VaultGroup>.standard("snippet-groups.json")
+    private let identityFile = JSONFile<Identity>.standard("identities.json")
+    private let tagFile = JSONFile<AliasTags>.standard("ssh-tags.json")
     private let highlightFile = JSONFile<HighlightRule>.standard("highlights.json")
     private let forwardFile = JSONFile<Forward>.standard("forwards.json")
     /// Files that failed to load are never written, so their contents are not lost.
@@ -99,6 +117,13 @@ final class AppState: ObservableObject {
     init() {
         hosts = load(hostFile)
         snippets = load(snippetFile)
+        hostTree = GroupTree(load(hostGroupFile))
+        snippetTree = GroupTree(load(snippetGroupFile))
+        adoptGroups()
+        identities = load(identityFile)
+        Identity.all = Dictionary(uniqueKeysWithValues: identities.map { ($0.id, $0) }) // didSet does not run in init
+        secretNames = SecretStore.names()
+        aliasTags = Dictionary(load(tagFile).map { ($0.alias, $0.tags) }) { a, _ in a }
         forwards = load(forwardFile)
         highlightRules = FileManager.default.fileExists(atPath: highlightFile.url.path) ? load(highlightFile) : HighlightRule.defaults
         loaded = true
@@ -162,6 +187,8 @@ final class AppState: ObservableObject {
         reloadScripts()
     }
 
+    func newScript() { editingScript = EditingScript(original: nil, name: "", language: .python, text: ScriptLanguage.python.template) }
+
     func trashScript(_ name: String) { attempt { try scriptFolder.trash(name) }; reloadScripts() }
 
     // MARK: Recording
@@ -190,13 +217,15 @@ final class AppState: ObservableObject {
 
     func upsert(_ s: Snippet) {
         if let i = snippets.firstIndex(where: { $0.id == s.id }) { snippets[i] = s } else { snippets.append(s) }
-        store(snippets, in: snippetFile)
+        saveSnippets()
     }
 
     func delete(_ s: Snippet) {
         snippets.removeAll { $0.id == s.id }
-        store(snippets, in: snippetFile)
+        saveSnippets()
     }
+
+    private func saveSnippets() { adoptGroups(); store(snippets, in: snippetFile) }
 
     func send(_ snippet: Snippet, run: Bool, allPanes: Bool = false) {
         guard let i = currentIndex, let current = currentSession else { return }
@@ -245,6 +274,7 @@ final class AppState: ObservableObject {
     // MARK: Forwards
 
     func toggleTools(_ tab: ToolsTab) {
+        if showsVault, let s = VaultSection(rawValue: tab.rawValue) { section = s; return }
         if showTools && toolsTab == tab { showTools = false } else { toolsTab = tab; showTools = true }
     }
 
@@ -296,6 +326,8 @@ final class AppState: ObservableObject {
     func host(for entry: SSHConfig.Entry) -> Host {
         var h = Host(name: entry.alias, kind: .ssh)
         h.address = entry.alias
+        h.group = hostTree.group(of: entry.alias)
+        h.tags = aliasTags[entry.alias] ?? []
         return h
     }
 
@@ -317,7 +349,144 @@ final class AppState: ObservableObject {
         save()
     }
 
-    private func save() { store(hosts, in: hostFile) }
+    private func save() { adoptGroups(); store(hosts, in: hostFile) }
+
+    // MARK: Identities and secrets
+
+    /// `password`: nil leaves it alone, .some(nil) removes it.
+    func upsert(_ identity: Identity, password: String??) throws {
+        var i = identity
+        if let password {
+            if let password { try SecretStore.set(password, for: i.secretName) } else { try SecretStore.remove(i.secretName) }
+            i.hasPassword = password != nil
+        }
+        if let at = identities.firstIndex(where: { $0.id == i.id }) { identities[at] = i } else { identities.append(i) }
+        store(identities, in: identityFile)
+        secretNames = SecretStore.names()
+    }
+
+    func delete(_ i: Identity) {
+        attempt { try SecretStore.remove(i.secretName) }
+        identities.removeAll { $0.id == i.id }
+        store(identities, in: identityFile)
+        secretNames = SecretStore.names()
+        guard hosts.contains(where: { $0.identity == i.id }) else { return }
+        for at in hosts.indices where hosts[at].identity == i.id { hosts[at].identity = nil }
+        save()
+    }
+
+    func setSecret(_ secret: String?, for name: String) {
+        attempt { if let secret { try SecretStore.set(secret, for: name) } else { try SecretStore.remove(name) } }
+        secretNames = SecretStore.names()
+    }
+
+    // MARK: Tags
+
+    var allTags: [String] {
+        Tags.cleaned(hosts.flatMap(\.tags) + sshEntries.flatMap { aliasTags[$0.alias] ?? [] })
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    func setTag(_ tag: String, _ on: Bool, on items: Set<String>) {
+        // Reuse the spelling that exists, so "Prod" does not appear next to "prod".
+        let tag = allTags.first { $0.caseInsensitiveCompare(tag) == .orderedSame } ?? tag
+        changeTags { id, tags in items.contains(id) ? Tags.set(tag, on, in: tags) : tags }
+    }
+
+    /// Renames a tag on every host, or removes it.
+    func replaceTag(_ old: String, with new: String?) {
+        changeTags { _, tags in
+            guard Tags.has(tags, old) else { return tags }
+            return Tags.cleaned(tags.compactMap { $0.caseInsensitiveCompare(old) == .orderedSame ? new : $0 })
+        }
+    }
+
+    private func changeTags(_ change: (String, [String]) -> [String]) {
+        var h = hosts, a = aliasTags
+        for i in h.indices { h[i].tags = change("h:" + h[i].id.uuidString, h[i].tags) }
+        for alias in Set(a.keys).union(sshEntries.map(\.alias)) {
+            let tags = change("s:" + alias, a[alias] ?? [])
+            a[alias] = tags.isEmpty ? nil : tags
+        }
+        if h != hosts { hosts = h; save() }
+        if a != aliasTags {
+            aliasTags = a
+            store(a.map { AliasTags(alias: $0.key, tags: $0.value) }.sorted { $0.alias < $1.alias }, in: tagFile)
+        }
+    }
+
+    // MARK: Groups
+
+    /// Hosts and snippets name their group as text, so make sure each named group exists.
+    private func adoptGroups() {
+        for i in hosts.indices { hosts[i].group = GroupTree.normalized(hosts[i].group) }
+        for i in snippets.indices { snippets[i].group = GroupTree.normalized(snippets[i].group) }
+        var h = hostTree, s = snippetTree
+        hosts.forEach { h.insert($0.group) }
+        snippets.forEach { s.insert($0.group) }
+        update(h, s)
+    }
+
+    private func update(_ h: GroupTree? = nil, _ s: GroupTree? = nil) {
+        if let h, h != hostTree { hostTree = h; if loaded { store(h.groups, in: hostGroupFile) } }
+        if let s, s != snippetTree { snippetTree = s; if loaded { store(s.groups, in: snippetGroupFile) } }
+        // The open group may have been renamed or removed.
+        if !hostTree.has(hostGroup) { hostGroup = "" }
+        if !snippetTree.has(snippetGroup) { snippetGroup = "" }
+    }
+
+    func create(_ name: String, in parent: String, scope: GroupScope) throws -> String {
+        var t = tree(scope)
+        let path = try t.create(name, in: parent)
+        if scope == .hosts { update(t) } else { update(nil, t) }
+        return path
+    }
+
+    func relocate(_ old: String, to new: String, scope: GroupScope) throws {
+        try rewrite(from: old, to: new, scope: scope) { try $0.move(old, to: new) }
+    }
+
+    /// Removes the group only; its contents move up.
+    func dissolve(_ path: String, scope: GroupScope) {
+        try? rewrite(from: path, to: GroupTree.parent(path), scope: scope) { $0.dissolve(path) }
+    }
+
+    private func rewrite(from old: String, to new: String, scope: GroupScope, _ change: (inout GroupTree) throws -> Void) throws {
+        var t = tree(scope)
+        try change(&t)
+        // Items first: until then they would bring the old group back.
+        switch scope {
+        case .hosts:
+            for i in hosts.indices { hosts[i].group = GroupTree.remap(hosts[i].group, from: old, to: new) }
+            hostGroup = GroupTree.remap(hostGroup, from: old, to: new)
+            hostTree = t
+            store(t.groups, in: hostGroupFile)
+            save()
+        case .snippets:
+            for i in snippets.indices { snippets[i].group = GroupTree.remap(snippets[i].group, from: old, to: new) }
+            snippetGroup = GroupTree.remap(snippetGroup, from: old, to: new)
+            snippetTree = t
+            store(t.groups, in: snippetGroupFile)
+            saveSnippets()
+        }
+    }
+
+    /// Puts hosts, ssh config aliases or snippets into a group. Other ids are ignored.
+    func place(_ items: Set<String>, in group: String, scope: GroupScope) {
+        switch scope {
+        case .hosts:
+            var t = hostTree
+            items.filter { $0.hasPrefix("s:") }.sorted().forEach { t.assign(String($0.dropFirst(2)), to: group) }
+            update(t)
+            guard hosts.contains(where: { items.contains("h:" + $0.id.uuidString) }) else { return }
+            for i in hosts.indices where items.contains("h:" + hosts[i].id.uuidString) { hosts[i].group = group }
+            save()
+        case .snippets:
+            guard snippets.contains(where: { items.contains("n:" + $0.id.uuidString) }) else { return }
+            for i in snippets.indices where items.contains("n:" + snippets[i].id.uuidString) { snippets[i].group = group }
+            saveSnippets()
+        }
+    }
 
     // MARK: Tabs and panes
 
@@ -361,7 +530,11 @@ final class AppState: ObservableObject {
         if shownTunnel != nil { shownTunnel = nil; return }
         guard key?.sheetParent == nil else { return }
         if let key, let main = NSApp.boltWindow, key !== main { key.performClose(nil); return } // Settings
-        guard let s = currentSession else { key?.performClose(nil); return }
+        guard let s = currentSession else {
+            // In the vault, ⌘W must not take the open connections down with the window.
+            if tabs.isEmpty { key?.performClose(nil) } else { NSSound.beep() }
+            return
+        }
         close(s)
     }
 
@@ -401,7 +574,7 @@ final class AppState: ObservableObject {
     }
 
     func cycleTab(_ delta: Int) {
-        guard let i = currentIndex else { return }
+        guard let i = currentIndex else { selectTab(delta > 0 ? 0 : tabs.count - 1); return }
         selectTab((i + delta + tabs.count) % tabs.count)
     }
 

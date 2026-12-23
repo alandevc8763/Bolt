@@ -14,6 +14,7 @@ struct Launch: Hashable {
         if forward != nil, !host.kind.canForward {
             throw LaunchError("只有 SSH、gcloud 和 AWS SSM 主機可以做轉發")
         }
+        let host = try host.withIdentity()
         switch host.kind {
         case .local:
             return Launch(program: shell, args: ["-l"])
@@ -51,6 +52,10 @@ struct Launch: Hashable {
             if let port = try port(host) { args += ["-p", port] }
             if !host.identityFile.trimmed.isEmpty { args += ["-i", expandTilde(host.identityFile.trimmed)] }
             if !host.jumpHost.trimmed.isEmpty { args += ["-J", host.jumpHost.trimmed] }
+            // Offering every key first can use up the server's attempts before the password is tried.
+            if host.identityFile.trimmed.isEmpty, let i = host.identity, Identity.all[i]?.hasPassword == true {
+                args += ["-o", "PreferredAuthentications=password,keyboard-interactive,publickey"]
+            }
             args += try forward?.sshArguments() ?? []
             args += try ShellWords.split(host.sshArgs)
             let remote = forward == nil ? host.remoteCommand.trimmed : ""

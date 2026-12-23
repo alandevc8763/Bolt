@@ -37,9 +37,7 @@ struct ScriptList: View {
                 Button("丟到垃圾桶", role: .destructive) { if let d = deleting { state.trashScript(d) } }
             } message: { Text("設定為登入時執行這個腳本的主機會顯示錯誤。") }
         }
-        PanelFooter(title: "新增腳本") {
-            state.editingScript = EditingScript(original: nil, name: "", language: .python, text: ScriptLanguage.python.template)
-        }
+        PanelFooter(title: "新增腳本") { state.newScript() }
         .onAppear { state.reloadScripts() }
     }
 }

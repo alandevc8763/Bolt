@@ -51,6 +51,7 @@ struct Host: Codable, Identifiable, Equatable {
     var id = UUID()
     var name = ""
     var group = ""
+    var tags: [String] = []
     var kind: HostKind = .ssh
 
     /// SSH hostname or alias, or GCE instance name.
@@ -58,6 +59,8 @@ struct Host: Codable, Identifiable, Equatable {
     var user = ""
     var port = ""
     var identityFile = ""
+    /// A shared login; ssh only.
+    var identity: UUID?
     var jumpHost = ""
     /// Extra flags for `ssh`; for gcloud these go after `--`.
     var sshArgs = ""
@@ -99,11 +102,13 @@ struct Host: Codable, Identifiable, Equatable {
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try s(.name)
         group = try s(.group)
+        tags = Tags.cleaned(try c.decodeIfPresent([String].self, forKey: .tags) ?? [])
         kind = try c.decode(HostKind.self, forKey: .kind)
         address = try s(.address)
         user = try s(.user)
         port = try s(.port)
         identityFile = try s(.identityFile)
+        identity = try c.decodeIfPresent(UUID.self, forKey: .identity)
         jumpHost = try s(.jumpHost)
         sshArgs = try s(.sshArgs)
         project = try s(.project)
@@ -141,7 +146,7 @@ struct Host: Codable, Identifiable, Equatable {
     }
 
     func matches(_ query: String) -> Bool {
-        let haystack = [name, group, address, user, project, zone, profile, region, command, kind.label].joined(separator: " ")
+        let haystack = ([name, group, address, user, project, zone, profile, region, command, kind.label] + tags).joined(separator: " ")
         return query.split(separator: " ").allSatisfy { haystack.localizedCaseInsensitiveContains($0) }
     }
 }

@@ -58,7 +58,23 @@ private struct SnippetList: View {
         if state.snippets.isEmpty {
             PanelEmpty(text: "把常用指令存成片段,\n一鍵送進目前的終端。")
         } else {
-            List(state.snippets) { snippet in
+            List {
+              ForEach([""] + state.snippetTree.paths, id: \.self) { group in
+                let items = state.snippets.filter { $0.group == group }
+                if !items.isEmpty {
+                  if group.isEmpty { ForEach(items, content: row) }
+                  else { Section(group.replacingOccurrences(of: "/", with: " › ")) { ForEach(items, content: row) } }
+                }
+              }
+            }
+            .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button("刪除", role: .destructive) { if let s = deleting { state.delete(s) } }
+            }
+        }
+        PanelFooter(title: "新增片段") { state.editingSnippet = Snippet() }
+    }
+
+    private func row(_ snippet: Snippet) -> some View {
                 SnippetRow(snippet: snippet).contextMenu {
                     Button("執行") { state.send(snippet, run: true) }
                     Button("只插入,不執行") { state.send(snippet, run: false) }
@@ -67,12 +83,6 @@ private struct SnippetList: View {
                     Button("編輯…") { state.editingSnippet = snippet }
                     Button("刪除…", role: .destructive) { deleting = snippet }
                 }
-            }
-            .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                Button("刪除", role: .destructive) { if let s = deleting { state.delete(s) } }
-            }
-        }
-        PanelFooter(title: "新增片段") { state.editingSnippet = Snippet() }
     }
 }
 
@@ -109,6 +119,7 @@ struct SnippetEditor: View {
         VStack(spacing: 0) {
             Form {
                 TextField("名稱", text: $snippet.name, prompt: Text("選填"))
+                GroupField(scope: .snippets, path: $snippet.group)
                 Section("指令") {
                     TextEditor(text: $snippet.command).font(.body.monospaced()).frame(minHeight: 130)
                         .scrollContentBackground(.hidden).autocorrectionDisabled()
@@ -123,7 +134,7 @@ struct SnippetEditor: View {
                     .keyboardShortcut(.defaultAction).disabled(snippet.command.trimmed.isEmpty)
             }.padding(14)
         }
-        .frame(width: 480, height: 380)
+        .frame(width: 480, height: 420)
     }
 }
 
@@ -151,7 +162,7 @@ private struct ForwardList: View {
     }
 }
 
-private struct ForwardRow: View {
+struct ForwardRow: View {
     @EnvironmentObject var state: AppState
     let forward: Forward
     let session: Session?

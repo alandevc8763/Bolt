@@ -15,7 +15,7 @@ struct Palette: View {
     private var items: [Item] {
         let q = query.trimmed
         var out: [Item] = []
-        let all = state.groups.flatMap(\.hosts) + state.sshEntries.map(state.host(for:))
+        let all = state.vaultHosts.map(\.host)
         for h in all where q.isEmpty || h.matches(q) {
             out.append(Item(id: h.id.uuidString + h.address, title: h.displayName, detail: h.subtitle, symbol: h.kind.symbol) { state.open(h) })
             if out.count == 40 { break }
@@ -31,9 +31,7 @@ struct Palette: View {
             }
         }
         if !q.isEmpty {
-            var typed = Host(name: "", kind: .command)
-            typed.command = q
-            let h = AWS.host(fromCommand: q) ?? typed
+            let h = Host.typed(q)
             let run = Item(id: "run", title: "執行 \(q)", detail: "在新分頁執行這條指令", symbol: "play.fill") { state.open(h) }
             let save = Item(id: "save", title: "存成主機…", detail: q, symbol: "plus") { state.editing = h }
             // Something with arguments is a command, not a search.

@@ -203,8 +203,20 @@ func ask(_ path: String, _ request: [String: Any]) -> [String: Any]? {
 /// ssh runs this as SSH_ASKPASS, with the question as the only argument.
 func askpass(_ path: String, _ prompt: String) -> Never {
     let kind = ProcessInfo.processInfo.environment["SSH_ASKPASS_PROMPT"] ?? ""
-    guard let answer = ask(path, ["prompt": prompt, "kind": kind])?["answer"] as? String else { exit(1) }
-    print(answer)
+    guard let reply = ask(path, ["prompt": prompt, "kind": kind]) else { exit(1) }
+    if let answer = reply["answer"] as? String { print(answer); exit(0) }
+    // Bolt has no answer: ask in the terminal, as ssh would have done.
+    guard reply["terminal"] as? Bool == true else { exit(1) }
+    if kind == "none" {
+        // A notice, such as "touch your security key". ssh ends this program when it is over.
+        let tty = open("/dev/tty", O_WRONLY)
+        if tty >= 0 { writeAll(tty, Array((prompt + "\r\n").utf8)) }
+        while true { pause() }
+    }
+    let visible = kind == "confirm" || prompt.contains("(yes/no")
+    var buffer = [CChar](repeating: 0, count: 1024)
+    guard readpassphrase(prompt, &buffer, buffer.count, RPP_REQUIRE_TTY | (visible ? RPP_ECHO_ON : RPP_ECHO_OFF)) != nil else { exit(1) }
+    print(String(cString: buffer))
     exit(0)
 }
 

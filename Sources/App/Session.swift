@@ -160,9 +160,10 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                     if launch.program == "aws" { throw LaunchError(AWS.missing) }
                     throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。")
                 }
+                let secrets = try self.secretEnvironment(launch, env)
                 self.runLoginScript()
                 self.view.startProcess(executable: path, args: launch.args,
-                                       environment: ShellEnvironment.terminalEnvironment(env),
+                                       environment: ShellEnvironment.terminalEnvironment(env.merging(secrets) { $1 }),
                                        currentDirectory: NSHomeDirectory())
                 self.state = .running
             } catch {
@@ -172,10 +173,27 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     }
 
     private var closed = false
+    /// Answers ssh's password questions while the process runs.
+    private var secrets: RequestServer?
+
+    /// Extra variables that make ssh ask Bolt first; empty when nothing saved applies.
+    private func secretEnvironment(_ launch: Launch, _ env: [String: String]) throws -> [String: String] {
+        guard let broker = SecretBroker.make(for: host, launch: launch, environment: env),
+              let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { return [:] }
+        let server = try RequestServer { request in
+            guard let prompt = request?["prompt"] as? String else { return [:] }
+            return broker.answer(prompt).map { ["answer": $0] } ?? ["terminal": true]
+        }
+        secrets = server
+        return ["SSH_ASKPASS": helper.path, "SSH_ASKPASS_REQUIRE": "force", "BOLT_ASKPASS": server.path]
+    }
+
+    private func stopSecrets() { secrets?.close(); secrets = nil }
 
     func close() {
         closed = true
         retry?.cancel()
+        stopSecrets()
         stopScript()
         setRecording(false)
         guard view.process.running else { return }
@@ -210,6 +228,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 
     private func end(_ reason: String, exitCode: Int32? = nil) {
         state = .ended(reason)
+        stopSecrets()
         view.isEnded = true
         forwardIsUp = false
         guard let forward else {

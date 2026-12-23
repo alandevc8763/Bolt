@@ -48,8 +48,12 @@ final class FileBrowser: ObservableObject {
             do {
                 guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。") }
                 guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError("App 不完整,請重新建置 Bolt") }
+                let broker = SecretBroker.make(for: host, launch: launch, environment: env)
                 let c = try SFTPConnection(launch, program: program, helper: helper, environment: env,
-                                           ask: { [weak self] in self?.ask($0) }, onEnd: { [weak self] in self?.ended($0) })
+                                           ask: { [weak self] q in
+                                               if case .secret(let prompt) = q, let known = broker?.answer(prompt) { return known }
+                                               return self?.ask(q)
+                                           }, onEnd: { [weak self] in self?.ended($0) })
                 connection = c
                 let previous = entries.isEmpty ? nil : path
                 DispatchQueue.global(qos: .userInitiated).async { [self] in

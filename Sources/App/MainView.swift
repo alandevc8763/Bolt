@@ -4,34 +4,27 @@ typealias UIColor = SwiftUI.Color
 
 struct MainView: View {
     @EnvironmentObject var state: AppState
+    @AppStorage("toolsWidth") private var toolsWidth = 290.0
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar().navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 400)
-        } detail: {
-            VStack(spacing: 0) {
-                if state.tabs.count > 0 { TabStrip() }
-                if let i = state.currentIndex {
+        VStack(spacing: 0) {
+            TabStrip()
+            Divider()
+            if let i = state.currentIndex {
+                HStack(spacing: 0) {
                     PaneView(pane: state.tabs[i].root, focused: state.tabs[i].focused, multiple: state.tabs[i].root.sessions.count > 1)
-                } else {
-                    EmptyState()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if state.showTools {
+                        PanelDivider(width: $toolsWidth)
+                        ToolsPanel().scrollContentBackground(.hidden).background(.primary.opacity(0.05)).frame(width: toolsWidth)
+                    }
                 }
-            }
-            .background(UIColor(nsColor: Theme.background))
-            .navigationTitle(state.currentSession?.host.displayName ?? "Bolt")
-            .toolbar {
-                ToolbarItemGroup {
-                    Button { state.showPalette = true } label: { Label("快速連線", systemImage: "magnifyingglass") }.help("快速連線 ⌘K")
-                    Button { state.openLocal() } label: { Label("本機終端", systemImage: "terminal") }.help("本機終端 ⌘T")
-                    Button { state.split(vertical: true) } label: { Label("分割", systemImage: "rectangle.split.2x1") }
-                        .help("向右分割 ⌘D").disabled(state.tabs.isEmpty)
-                    Button { state.showTools.toggle() } label: { Label("工具", systemImage: "sidebar.right") }.help("Snippets、腳本、轉發與檔案")
-                }
+            } else {
+                VaultView()
             }
         }
-        .inspector(isPresented: $state.showTools) {
-            ToolsPanel().inspectorColumnWidth(min: 240, ideal: 290, max: 420)
-        }
+        .background(UIColor(nsColor: Theme.background))
+        .ignoresSafeArea(edges: .top)
         .sheet(item: $state.editingSnippet) { SnippetEditor(snippet: $0) }
         .sheet(item: $state.editingScript) { ScriptEditor(script: $0) }
         .sheet(item: $state.editingForward) { ForwardEditor(forward: $0) }
@@ -46,117 +39,91 @@ struct MainView: View {
     }
 }
 
-// MARK: Sidebar
-
-struct Sidebar: View {
-    @EnvironmentObject var state: AppState
-    @State private var query = ""
-    @State private var deleting: Host?
-
-    var body: some View {
-        List {
-            ForEach(state.groups, id: \.name) { group in
-                let shown = query.isEmpty ? group.hosts : group.hosts.filter { $0.matches(query) }
-                if !shown.isEmpty {
-                    Section(group.name.isEmpty ? "主機" : group.name) {
-                        ForEach(shown) { host in
-                            HostRow(host: host).contextMenu {
-                                Button("連線") { state.open(host) }
-                                Button("編輯…") { state.editing = host }
-                                Button("複製一份…") { var c = host; c.id = UUID(); c.name += " 副本"; state.editing = c }
-                                Divider()
-                                Button("刪除…", role: .destructive) { deleting = host }
-                            }
-                        }
-                    }
-                }
-            }
-            let entries = state.sshEntries.map(state.host(for:)).filter { query.isEmpty || $0.matches(query) }
-            if !entries.isEmpty {
-                Section("~/.ssh/config") {
-                    ForEach(entries, id: \.address) { host in
-                        HostRow(host: host, detail: detail(host.address)).contextMenu {
-                            Button("連線") { state.open(host) }
-                            Button("另存為主機…") { state.editing = host }
-                        }
-                    }
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .searchable(text: $query, placement: .sidebar, prompt: "搜尋主機")
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button { state.editing = Host() } label: { Label("新增主機", systemImage: "plus") }
-                Spacer()
-                Menu {
-                    Button("Google Cloud…") { state.showGCloudImport = true }
-                    Button("AWS…") { state.showAWSImport = true }
-                } label: { Label("匯入", systemImage: "cloud") }.menuStyle(.borderlessButton).fixedSize()
-            }
-            .buttonStyle(.borderless).padding(10).background(.bar)
-        }
-        .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("刪除", role: .destructive) { if let h = deleting { state.delete(h) } }
-        } message: { Text("只會移除 Bolt 裡的設定,不影響遠端機器。") }
-    }
-
-    private func detail(_ alias: String) -> String {
-        guard let e = state.sshEntries.first(where: { $0.alias == alias }) else { return "" }
-        // With a ProxyCommand, HostName is often a placeholder and would only mislead.
-        if e.hasProxyCommand { return "ProxyCommand" }
-        return (e.user.isEmpty ? "" : e.user + "@") + e.hostName
-    }
-}
-
-struct HostRow: View {
-    @EnvironmentObject var state: AppState
-    let host: Host
-    var detail: String?
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: host.kind.symbol).foregroundStyle(.secondary).frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(host.displayName).lineLimit(1)
-                let sub = detail ?? host.subtitle
-                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            Spacer(minLength: 0)
-            if hovering {
-                Button { state.open(host) } label: { Image(systemName: "arrow.right.circle.fill") }
-                    .buttonStyle(.borderless).help("連線")
-            }
-        }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(count: 2) { state.open(host) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction { state.open(host) }
-    }
-}
-
 // MARK: Tabs
 
+/// The top of the window: the vault, the open connections, and actions for the current one.
 struct TabStrip: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(state.tabs) { tab in
-                    if let s = tab.focusedSession {
-                        TabItem(session: s, count: tab.root.sessions.count, selected: tab.id == state.selectedTab,
-                                select: { state.selectedTab = tab.id; state.focusTerminal() },
-                                close: { state.closeTab(tab.id) })
+        HStack(spacing: 6) {
+            Button { state.showVault() } label: {
+                Label("主機庫", systemImage: "square.grid.2x2.fill").padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(state.showsVault ? UIColor.primary.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
+            }
+            .foregroundStyle(state.showsVault ? .primary : .secondary).help("主機庫 ⌘⇧K")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(state.tabs) { tab in
+                        if let s = tab.focusedSession {
+                            TabItem(session: s, count: tab.root.sessions.count, selected: tab.id == state.selectedTab,
+                                    select: { state.selectedTab = tab.id; state.focusTerminal() },
+                                    close: { state.closeTab(tab.id) })
+                        }
                     }
                 }
+            }.fixedSize(horizontal: state.tabs.count < 4, vertical: false)
+            icon("快速連線 ⌘K", "plus") { state.showPalette = true }
+            Spacer(minLength: 20)
+            if !state.showsVault {
+                icon("向右分割 ⌘D", "rectangle.split.2x1") { state.split(vertical: true) }
+                icon("Snippets、腳本、轉發與檔案", "sidebar.right") { state.showTools.toggle() }
             }
-            .padding(.horizontal, 8).padding(.vertical, 5)
         }
+        .buttonStyle(.plain)
+        .padding(.leading, 80).padding(.trailing, 12) // room for the window buttons
+        .frame(height: 38)
+        .background { WindowDrag() }
         .background(.black.opacity(Theme.current.isLight ? 0.06 : 0.25))
+    }
+
+    private func icon(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).frame(width: 28, height: 28).contentShape(Rectangle()) }
+            .foregroundStyle(.secondary).help(title).accessibilityLabel(title)
+    }
+}
+
+/// Lets the empty part of the tab strip act as the title bar.
+private struct WindowDrag: NSViewRepresentable {
+    final class Area: NSView {
+        override func viewDidMoveToWindow() {
+            // An empty toolbar makes the title bar as tall as the strip, which centers the window buttons.
+            guard let window, window.toolbar == nil else { return }
+            window.toolbar = NSToolbar()
+            window.toolbarStyle = .unifiedCompact
+            window.titlebarSeparatorStyle = .none
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window?.performMiniaturize(nil)
+            case "None": break
+            default: window?.performZoom(nil)
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ view: Area, context: Context) {}
+}
+
+private struct PanelDivider: View {
+    @Binding var width: Double
+    @State private var start: Double?
+
+    var body: some View {
+        Divider().overlay {
+            UIColor.clear.frame(width: 9).contentShape(Rectangle())
+                .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                .gesture(DragGesture(coordinateSpace: .global)
+                    .onChanged { g in
+                        let from = start ?? width
+                        start = from
+                        width = min(480, max(240, from - g.translation.width))
+                    }
+                    .onEnded { _ in start = nil })
+        }.zIndex(1)
     }
 }
 
@@ -178,7 +145,7 @@ struct TabItem: View {
         }
         .font(.callout)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(selected ? UIColor.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(selected ? UIColor.primary.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .foregroundStyle(selected ? .primary : .secondary)
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
@@ -268,24 +235,5 @@ struct TerminalHost: NSViewRepresentable {
             view.topAnchor.constraint(equalTo: container.topAnchor),
             view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-    }
-}
-
-struct EmptyState: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "bolt.fill").font(.system(size: 36)).foregroundStyle(.tint)
-            Text("選一台主機,或直接貼上連線指令").font(.title3)
-            Button("快速連線 ⌘K") { state.showPalette = true }.controlSize(.large).buttonStyle(.borderedProminent)
-            HStack {
-                Button("新增主機") { state.editing = Host() }
-                Button("匯入 GCP") { state.showGCloudImport = true }
-                Button("匯入 AWS") { state.showAWSImport = true }
-                Button("本機終端 ⌘T") { state.openLocal() }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

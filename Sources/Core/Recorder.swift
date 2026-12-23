@@ -16,6 +16,22 @@ final class Recorder {
         return FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/Bolt")
     }
 
+    struct Log: Identifiable {
+        var url: URL, date: Date, size: Int
+        var id: URL { url }
+        /// Without the time in front and the extension.
+        var name: String { url.deletingPathExtension().lastPathComponent.split(separator: "_", maxSplits: 1).last.map(String.init) ?? "" }
+    }
+
+    /// Finished and running logs, newest first.
+    static func logs(in directory: URL = Recorder.directory) -> [Log] {
+        let keys: Set<URLResourceKey> = [.creationDateKey, .fileSizeKey]
+        let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys))?.compactMap { $0 as? URL } ?? []
+        return files.filter { $0.pathExtension == "log" }.compactMap { url in
+            (try? url.resourceValues(forKeys: keys)).map { Log(url: url, date: $0.creationDate ?? .distantPast, size: $0.fileSize ?? 0) }
+        }.sorted { $0.date > $1.date }
+    }
+
     /// `onError` is called on the main queue, at most once.
     init(name: String, directory: URL = Recorder.directory, now: Date = Date(), onError: @escaping (Error) -> Void = { _ in }) throws {
         self.onError = onError

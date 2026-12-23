@@ -360,6 +360,67 @@ check(problem { try refused.client.start() } != nil, "failed login"); untilEnded
 check(ended == .some("u@h: Permission denied (publickey)."), "failed login shows ssh's own message: \(String(describing: ended))")
 
 
+// Groups
+var folders = GroupTree([VaultGroup(path: " kafka / qa ", members: ["a", "b"]), VaultGroup(path: "web", members: ["a", "c"])])
+check(folders.paths == ["kafka", "kafka/qa", "web"] && folders.children(of: "") == ["kafka", "web"] && folders.children(of: "kafka") == ["kafka/qa"], "nested groups include their ancestors")
+check(folders.group(of: "a") == "kafka/qa" && folders.group(of: "c") == "web" && folders.group(of: "zz") == "", "a member is in one group")
+check((try? folders.create("qa", in: "kafka")) == nil && (try? folders.create("x/y", in: "")) == nil && (try? folders.create("  ", in: "")) == nil && (try? folders.create(" prod ", in: "kafka")) == "kafka/prod", "group names are checked")
+check((try? folders.move("kafka", to: "kafka/qa/kafka")) == nil && (try? folders.move("kafka", to: "web")) == nil && folders.has("kafka/prod"), "impossible moves change nothing")
+try! folders.move("kafka", to: "web/mq")
+check(folders.paths == ["web", "web/mq", "web/mq/prod", "web/mq/qa"] && folders.group(of: "b") == "web/mq/qa", "moving a group takes everything along")
+folders.assign("a", to: "web/mq/prod")
+folders.dissolve("web/mq")
+check(folders.paths == ["web", "web/prod", "web/qa"] && folders.group(of: "a") == "web/prod" && folders.group(of: "b") == "web/qa", "dissolving moves contents up")
+folders.dissolve("web"); folders.dissolve("qa")
+check(folders.paths == ["prod"] && folders.group(of: "b") == "" && folders.group(of: "c") == "" && folders.group(of: "a") == "prod", "dissolving a top-level group")
+var clash = GroupTree([VaultGroup(path: "x/x", members: ["m"]), VaultGroup(path: "x", members: ["n"])]); clash.dissolve("x")
+check(clash.paths == ["x"] && clash.group(of: "m") == "x" && clash.group(of: "n") == "", "a child named like its parent survives")
+check(GroupTree.remap("kafkax/a", from: "kafka", to: "z") == "kafkax/a" && GroupTree.remap("kafka/a", from: "kafka", to: "") == "a" && GroupTree.trail("a/b/c") == ["a", "a/b", "a/b/c"], "paths match whole names")
+let oldSnippet = try! JSONDecoder().decode(Snippet.self, from: Data(#"{"id":"6F1C1C1E-0000-4000-8000-000000000001","name":"n","command":"c"}"#.utf8))
+check(oldSnippet.name == "n" && oldSnippet.group.isEmpty, "snippets from before groups load")
+
+// Secrets
+check(SecretPrompt("ops@10.0.0.1's password: ") == .password(login: "ops@10.0.0.1") && SecretPrompt("(ops@db) Password: ") == .password(login: "ops@db") && SecretPrompt("(ops@db) Password for ops@db: ") == .other, "password prompts")
+check(SecretPrompt("(ops@db) Verification code: ") == .other && SecretPrompt("(ops@db) One-time password: ") == .other && SecretPrompt("(ops@db) New password: ") == .other && SecretPrompt("The authenticity of host 'x' can't be established.\nAre you sure (yes/no/[fingerprint])? ") == .other, "codes and confirmations are not password prompts")
+check(SecretPrompt("Enter passphrase for key '/a b/id': ") == .passphrase(key: "/a b/id") && SecretPrompt("Enter passphrase for /a/id: ") == .passphrase(key: "/a/id"), "passphrase prompts")
+let broker = SecretBroker(logins: { ["ops@db"] }, password: { "pw" }, passphrase: { $0 == "/k" ? "pp" : nil })
+check(broker.answer("ops@jump's password: ") == nil && broker.answer("(ops@db) Verification code: ") == nil, "another machine never gets the password")
+check(broker.answer("ops@DB's password: ") == "pw" && broker.answer("ops@db's password: ") == nil, "the password is tried once")
+check(broker.answer("Enter passphrase for key '/x': ") == nil && broker.answer("Enter passphrase for key '/k': ") == "pp" && broker.answer("Enter passphrase for key '/k': ") == nil, "passphrases belong to their key")
+check(SecretBroker.destinations("/usr/bin/ssh", ["-F", "none", "-p", "2", "--", "Me@EXAMPLE.test"], [:]) == ["me@example.test"], "ssh reports its destination")
+var shared = Identity(); shared.user = "ops"; shared.keyFile = "/k"; Identity.all = [shared.id: shared]
+check(args { $0.kind = .ssh; $0.address = "h"; $0.identity = shared.id } == ["ssh", "-i", "/k", "--", "ops@h"] && args { $0.kind = .ssh; $0.address = "h"; $0.identity = shared.id; $0.user = "me" } == ["ssh", "-i", "/k", "--", "me@h"], "identity fills empty fields")
+check(args { $0.kind = .ssh; $0.address = "h"; $0.identity = UUID() } == nil, "a deleted identity is an error")
+shared.keyFile = ""; shared.hasPassword = true; Identity.all = [shared.id: shared]
+check(args { $0.kind = .ssh; $0.address = "h"; $0.identity = shared.id }?.contains("PreferredAuthentications=password,keyboard-interactive,publickey") == true, "password identities try the password first")
+Identity.all = [:]
+
+// Keys and known hosts
+let helperURL = URL(fileURLWithPath: "build/bolt-connect").absoluteURL, keyDir = localDir.appendingPathComponent("keys").path
+try! SSHKey.generate(.ed25519, at: keyDir + "/plain", comment: "c 1", passphrase: "", helper: helperURL)
+try! SSHKey.generate(.ed25519, at: keyDir + "/locked", comment: "", passphrase: "p w'$x", helper: helperURL)
+let keys = SSHKey.all(in: keyDir)
+check(keys.map(\.name) == ["locked", "plain"] && keys.map(\.isEncrypted) == [true, false] && keys.allSatisfy { $0.type == "ED25519" && !$0.isExposed } && keys[1].comment == "c 1", "generated keys: \(keys)")
+let keyInfo = String(decoding: try! CommandLineTool.output("/usr/bin/ssh-keygen", ["-lf", keyDir + "/locked.pub"], [:]), as: UTF8.self)
+check(keyInfo.contains(keys[0].fingerprint) && keys[0].fingerprint.count == 50, "fingerprint matches ssh-keygen")
+check((try? SSHKey.publicKey(keyDir + "/locked", passphrase: "nope", helper: helperURL)) == nil && (try? SSHKey.publicKey(keyDir + "/locked", passphrase: "p w'$x", helper: helperURL))?.hasPrefix("ssh-ed25519 ") == true, "passphrases are verified")
+check((try? SSHKey.generate(.ed25519, at: keyDir + "/plain", comment: "", passphrase: "", helper: helperURL)) == nil, "existing keys are never overwritten")
+let pub = try! String(contentsOfFile: keyDir + "/plain.pub", encoding: .utf8).split(separator: " ")[1], pub2 = try! String(contentsOfFile: keyDir + "/locked.pub", encoding: .utf8).split(separator: " ")[1]
+let kh = keyDir + "/known_hosts", khText = "# mine\nweb,10.0.0.1 ssh-ed25519 \(pub)\nweb,10.0.0.1 ssh-ed25519 \(pub2) note\n\n[db]:2222 ssh-ed25519 \(pub)\nbroken line\n@revoked web ssh-ed25519 \(pub)\n"
+try! khText.write(toFile: kh, atomically: true, encoding: .utf8); chmod(kh, 0o640)
+_ = try! CommandLineTool.output("/bin/sh", ["-c", "grep -v broken '\(kh)' > '\(kh).h' && ssh-keygen -q -H -f '\(kh).h'"], ["PATH": "/usr/bin:/bin"])
+let known = KnownHost.load([kh])
+check(known.map(\.hosts) == ["web,10.0.0.1", "[db]:2222", "web"] && known[0].keys.count == 2 && known[2].marker == "@revoked", "known hosts are grouped")
+let hashed = KnownHost.load([kh + ".h"]).filter(\.isHashed)
+check(!hashed.isEmpty && hashed.contains { $0.matches("10.0.0.1") } && !hashed.contains { $0.matches("10.0.0") }, "hashed names match complete hosts only")
+let late = "later ssh-ed25519 \(pub)\n"
+try! (khText + late).write(toFile: kh, atomically: false, encoding: .utf8)
+try! KnownHost.remove([known[0]])
+let after = try! String(contentsOfFile: kh, encoding: .utf8)
+check(after == "# mine\n\n[db]:2222 ssh-ed25519 \(pub)\nbroken line\n@revoked web ssh-ed25519 \(pub)\n" + late, "only the chosen lines are removed")
+check((try! String(contentsOfFile: kh + ".bolt-backup", encoding: .utf8)) == khText + late && (try! FileManager.default.attributesOfItem(atPath: kh)[.posixPermissions] as! Int) == 0o640, "a backup is kept and permissions stay")
+check(Tags.parse(" prod, 測試、Prod,,db ") == ["prod", "測試", "db"] && Tags.set("PROD", false, in: ["prod", "db"]) == ["db"], "tags")
+
 // AWS SSM
 let userCommand = "aws ssm start-session --target i-0123456789abcdef0 --region ap-northeast-1 --profile team-mfa"
 let ssm = AWS.host(fromCommand: userCommand)!

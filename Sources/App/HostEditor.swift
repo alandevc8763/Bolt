@@ -4,6 +4,7 @@ struct HostEditor: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State var host: Host
+    @State private var tagText = ""
     @State private var devices = SerialSettings.devices()
 
     private var resolved: Result<Launch, Error> { Result { try Launch.resolve(host, shell: ShellEnvironment.shared.shell) } }
@@ -17,7 +18,8 @@ struct HostEditor: View {
                         ForEach(HostKind.allCases) { Text($0.label).tag($0) }
                     }
                     TextField("名稱", text: $host.name, prompt: Text("選填"))
-                    TextField("群組", text: $host.group, prompt: Text("選填"))
+                    GroupField(scope: .hosts, path: $host.group)
+                    TextField("標籤", text: $tagText, prompt: Text("選填,用逗號分隔"))
                 }
                 switch host.kind {
                 case .ssh: ssh
@@ -71,12 +73,18 @@ struct HostEditor: View {
             HStack {
                 Spacer()
                 Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存") { state.upsert(host); dismiss() }.disabled(!isValid)
-                Button("儲存並連線") { state.upsert(host); dismiss(); state.open(host) }
+                Button("儲存") { save(); dismiss() }.disabled(!isValid)
+                Button("儲存並連線") { save(); dismiss(); state.open(host) }
                     .keyboardShortcut(.defaultAction).disabled(!isValid)
             }.padding(14)
         }
-        .frame(width: 560, height: 600)
+        .frame(width: 560, height: 640)
+        .onAppear { tagText = host.tags.joined(separator: ", ") }
+    }
+
+    private func save() {
+        host.tags = Tags.parse(tagText)
+        state.upsert(host)
     }
 
     @ViewBuilder private var address: some View {
@@ -111,9 +119,15 @@ struct HostEditor: View {
     @ViewBuilder private var ssh: some View {
         Section("SSH") {
             TextField("主機", text: $host.address, prompt: Text("example.com 或 SSH config 別名"))
-            TextField("使用者", text: $host.user, prompt: Text("選填"))
+            Picker("身分", selection: $host.identity) {
+                Text("無").tag(UUID?.none)
+                ForEach(state.identities) { Text($0.displayName).tag(UUID?.some($0.id)) }
+                if let id = host.identity, !state.identities.contains(where: { $0.id == id }) { Text("(已刪除)").tag(UUID?.some(id)) }
+            }
+            let identity = state.identities.first { $0.id == host.identity }
+            TextField("使用者", text: $host.user, prompt: Text(identity.map { $0.user.isEmpty ? "選填" : $0.user } ?? "選填"))
             TextField("連接埠", text: $host.port, prompt: Text("22"))
-            TextField("金鑰檔", text: $host.identityFile, prompt: Text("~/.ssh/id_ed25519"))
+            TextField("金鑰檔", text: $host.identityFile, prompt: Text(identity.map { $0.keyFile.isEmpty ? "選填" : $0.keyFile } ?? "~/.ssh/id_ed25519"))
             TextField("跳板機", text: $host.jumpHost, prompt: Text("user@bastion"))
         }
         advanced

@@ -15,12 +15,13 @@ struct BoltApp: App {
                 .tint(SwiftUI.Color(nsColor: Theme.accent))
         }
         .defaultSize(width: 1180, height: 740)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("快速連線…") { state.showPalette.toggle() }.keyboardShortcut("k")
                 Button("新增本機終端") { state.openLocal() }.keyboardShortcut("t")
-                Button("新增主機…") { state.editing = Host() }.keyboardShortcut("n")
+                Button("主機庫") { state.showVault() }.keyboardShortcut("k", modifiers: [.command, .shift])
+                Button("新增主機…") { state.newHost() }.keyboardShortcut("n")
                 Button("從 Google Cloud 匯入…") { state.showGCloudImport = true }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("從 AWS 匯入…") { state.showAWSImport = true }
                 Button("重新讀取 SSH config") { state.reloadSSHConfig() }
@@ -76,6 +77,7 @@ struct BoltApp: App {
     }
 
     private func find(_ action: NSTextFinder.Action) {
+        if state.showsVault { state.section = .hosts; DispatchQueue.main.async { state.searchRequest += 1 }; return }
         let item = NSMenuItem()
         item.tag = action.rawValue
         state.currentSession?.view.performFindPanelAction(item)
