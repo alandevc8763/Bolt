@@ -5,13 +5,13 @@ enum VaultSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .hosts: return "主機"
+        case .hosts: return L("Hosts", "主機")
         case .keychain: return "Keychain"
         case .knownHosts: return "Known Hosts"
-        case .forwards: return "轉發"
+        case .forwards: return L("Forwarding", "轉發")
         case .snippets: return "Snippets"
-        case .scripts: return "腳本"
-        case .logs: return "連線紀錄"
+        case .scripts: return L("Scripts", "腳本")
+        case .logs: return L("Logs", "連線紀錄")
         }
     }
     var symbol: String {

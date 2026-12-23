@@ -164,7 +164,7 @@ final class AppState: ObservableObject {
 
     func runScript(_ name: String) {
         guard let s = currentSession else { return }
-        guard s.isLive else { errorMessage = "這個連線已經結束,請先重新連線。"; return }
+        guard s.isLive else { errorMessage = L("This connection has ended. Reconnect first.", "這個連線已經結束,請先重新連線。"); return }
         attempt { try s.runScript(name) }
         focusTerminal()
     }
@@ -203,14 +203,14 @@ final class AppState: ObservableObject {
     private func load<T>(_ file: JSONFile<T>) -> [T] {
         do { return try file.load() } catch {
             unreadable.insert(file.url)
-            errorMessage = "無法讀取設定檔,為避免覆蓋,這次對它的變更不會存檔。\n\(file.url.path)\n\(error.localizedDescription)"
+            errorMessage = L("Could not read a settings file. To avoid overwriting it, changes to it will not be saved this time.\n\(file.url.path)\n\(error.localizedDescription)", "無法讀取設定檔,為避免覆蓋,這次對它的變更不會存檔。\n\(file.url.path)\n\(error.localizedDescription)")
             return []
         }
     }
 
     private func store<T>(_ items: [T], in file: JSONFile<T>) {
         guard !unreadable.contains(file.url) else { return }
-        do { try file.save(items) } catch { errorMessage = "存檔失敗:\(error.localizedDescription)" }
+        do { try file.save(items) } catch { errorMessage = L("Could not save: \(error.localizedDescription)", "存檔失敗:\(error.localizedDescription)") }
     }
 
     // MARK: Snippets
@@ -233,8 +233,8 @@ final class AppState: ObservableObject {
         let sent = targets.map { $0.type(snippet, run: run) }
         if sent.contains(false) {
             errorMessage = current.isLive
-                ? "這個片段有多行,而目前的程式不支援安全貼上,只插入會變成直接執行。請改用「執行」。"
-                : "這個連線已經結束,請先重新連線。"
+                ? L("This snippet has several lines, and the current program does not support safe pasting, so inserting it would run it. Use Run instead.", "這個片段有多行,而目前的程式不支援安全貼上,只插入會變成直接執行。請改用「執行」。")
+                : L("This connection has ended. Reconnect first.", "這個連線已經結束,請先重新連線。")
         }
         focusTerminal()
     }
@@ -249,10 +249,10 @@ final class AppState: ObservableObject {
     func closeFiles(_ b: FileBrowser) {
         guard !b.isTransferring else {
             let alert = NSAlert()
-            alert.messageText = "還有檔案正在傳輸"
-            alert.informativeText = "中斷連線會取消傳輸。"
-            alert.addButton(withTitle: "中斷")
-            alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+            alert.messageText = L("Files are still being transferred", "還有檔案正在傳輸")
+            alert.informativeText = L("Disconnecting cancels the transfers.", "中斷連線會取消傳輸。")
+            alert.addButton(withTitle: L("Disconnect", "中斷"))
+            alert.addButton(withTitle: L("Cancel", "取消")).keyEquivalent = "\u{1b}"
             if alert.runModal() == .alertFirstButtonReturn { drop(b) }
             return
         }
@@ -307,7 +307,7 @@ final class AppState: ObservableObject {
 
     func start(_ f: Forward) {
         guard tunnels[f.id]?.isLive != true else { return }
-        guard let host = host(for: f) else { errorMessage = "找不到這個轉發使用的主機,請編輯後重新選擇。"; return }
+        guard let host = host(for: f) else { errorMessage = L("The host this forward uses no longer exists. Edit the forward and choose another.", "找不到這個轉發使用的主機,請編輯後重新選擇。"); return }
         tunnels[f.id] = Session(host: host, forward: f)
     }
 
@@ -497,7 +497,7 @@ final class AppState: ObservableObject {
 
     private func makeSession(_ host: Host) -> Session {
         let s = Session(host: host)
-        s.onRecordingError = { [weak self] in self?.errorMessage = "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)" }
+        s.onRecordingError = { [weak self] in self?.errorMessage = L("Could not write the session log, so recording has stopped: \($0.localizedDescription)", "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)") }
         if recordNewSessions { s.setRecording(true) }
         s.view.onFocus = { [weak self, weak s] in
             guard let self, let s, let i = self.tabs.firstIndex(where: { $0.root.sessions.contains { $0 === s } }),
@@ -515,7 +515,7 @@ final class AppState: ObservableObject {
         focusTerminal()
     }
 
-    func openLocal() { open(Host(name: "本機", kind: .local)) }
+    func openLocal() { open(Host(name: L("Local", "本機"), kind: .local)) }
 
     func split(vertical: Bool) {
         guard let i = currentIndex, let current = tabs[i].focusedSession else { return }

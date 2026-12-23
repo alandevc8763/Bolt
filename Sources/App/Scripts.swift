@@ -15,7 +15,7 @@ struct ScriptList: View {
 
     var body: some View {
         if state.scripts.isEmpty {
-            PanelEmpty(text: "用 Python、Shell 或 JavaScript\n自動登入、等待輸出再送指令。")
+            PanelEmpty(text: L("Log in, wait for output\nand send commands\nwith Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript\n自動登入、等待輸出再送指令。"))
         } else {
             List(state.scripts, id: \.self) { name in
                 HStack {
@@ -23,21 +23,21 @@ struct ScriptList: View {
                     Spacer(minLength: 0)
                     Button { state.runScript(name) } label: { Image(systemName: "play.fill") }
                         .buttonStyle(.borderless).disabled(state.currentSession == nil)
-                        .help("在目前的終端執行").accessibilityLabel("執行 \(name)")
+                        .help(L("Run in the current terminal", "在目前的終端執行")).accessibilityLabel(L("Run \(name)", "執行 \(name)"))
                 }
                 .padding(.vertical, 3)
                 .contextMenu {
-                    Button("編輯…") { state.editScript(name) }
-                    Button("用預設程式開啟") { state.openScriptFile(name) }
+                    Button(L("Edit…", "編輯…")) { state.editScript(name) }
+                    Button(L("Open in Default App", "用預設程式開啟")) { state.openScriptFile(name) }
                     Divider()
-                    Button("丟到垃圾桶…", role: .destructive) { deleting = name }
+                    Button(L("Move to Trash…", "丟到垃圾桶…"), role: .destructive) { deleting = name }
                 }
             }
-            .confirmationDialog("把「\(deleting ?? "")」丟到垃圾桶?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                Button("丟到垃圾桶", role: .destructive) { if let d = deleting { state.trashScript(d) } }
-            } message: { Text("設定為登入時執行這個腳本的主機會顯示錯誤。") }
+            .confirmationDialog(L("Move “\(deleting ?? "")” to the Trash?", "把「\(deleting ?? "")」丟到垃圾桶?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button(L("Move to Trash", "丟到垃圾桶"), role: .destructive) { if let d = deleting { state.trashScript(d) } }
+            } message: { Text(L("Hosts set to run this script at login will show an error.", "設定為登入時執行這個腳本的主機會顯示錯誤。")) }
         }
-        PanelFooter(title: "新增腳本") { state.newScript() }
+        PanelFooter(title: L("New Script", "新增腳本")) { state.newScript() }
         .onAppear { state.reloadScripts() }
     }
 }
@@ -51,8 +51,8 @@ struct ScriptEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                TextField("名稱", text: $script.name).textFieldStyle(.roundedBorder)
-                Picker("語言", selection: $script.language) {
+                TextField(L("Name", "名稱"), text: $script.name).textFieldStyle(.roundedBorder)
+                Picker(L("Language", "語言"), selection: $script.language) {
                     ForEach(ScriptLanguage.allCases) { Text($0.label).tag($0) }
                 }.labelsHidden().fixedSize()
             }
@@ -63,14 +63,14 @@ struct ScriptEditor: View {
             CodeEditor(text: $script.text).overlay(RoundedRectangle(cornerRadius: 5).stroke(.primary.opacity(0.15)))
             Text(script.language.help).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             if script.language != .javaScript {
-                Text("\(script.language.label) 腳本以你的帳號執行,能讀寫這台電腦上的檔案。只執行你信任的腳本。")
+                Text(L("\(script.language.label) scripts run as you and can read and change files on this Mac. Only run scripts you trust.", "\(script.language.label) 腳本以你的帳號執行,能讀寫這台電腦上的檔案。只執行你信任的腳本。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 if let error { Text(error).foregroundStyle(.orange).font(.callout) }
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存") {
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Save", "儲存")) {
                     do { try state.save(script); dismiss() } catch { self.error = error.localizedDescription }
                 }.keyboardShortcut("s").disabled(script.name.trimmed.isEmpty)
             }
@@ -124,17 +124,17 @@ struct ScriptBar: View {
                 HStack {
                     if let error = session.scriptError {
                         Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Text("腳本「\(name)」停止:\(error)").lineLimit(3).textSelection(.enabled)
+                        Text(L("Script “\(name)” stopped: \(error)", "腳本「\(name)」停止:\(error)")).lineLimit(3).textSelection(.enabled)
                     } else if session.scriptRunning {
                         ProgressView().controlSize(.small)
-                        Text("腳本「\(name)」執行中" + lastLine).lineLimit(2)
+                        Text(L("Script “\(name)” is running", "腳本「\(name)」執行中") + lastLine).lineLimit(2)
                     } else {
                         Image(systemName: "checkmark.circle").foregroundStyle(.green)
-                        Text("腳本「\(name)」完成" + lastLine).lineLimit(2)
+                        Text(L("Script “\(name)” finished", "腳本「\(name)」完成") + lastLine).lineLimit(2)
                     }
                     Spacer(minLength: 4)
-                    if session.scriptLog.count > 1 { Button(expanded ? "收合" : "輸出") { expanded.toggle() } }
-                    if session.scriptRunning { Button("停止") { session.stopScript() } } else { Button("關閉") { session.dismissScript() } }
+                    if session.scriptLog.count > 1 { Button(expanded ? L("Collapse", "收合") : L("Output", "輸出")) { expanded.toggle() } }
+                    if session.scriptRunning { Button(L("Stop", "停止")) { session.stopScript() } } else { Button(L("Close", "關閉")) { session.dismissScript() } }
                 }
                 if expanded, session.scriptLog.count > 1 {
                     ScrollView {

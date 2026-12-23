@@ -22,14 +22,14 @@ enum Subprocess {
         defer { args.forEach { free($0) }; vars.forEach { free($0) } }
         var pid: pid_t = 0
         let code = posix_spawn(&pid, program, &actions, &attributes, &args, &vars)
-        guard code == 0 else { throw LaunchError("無法執行 \(program):\(String(cString: strerror(code)))") }
+        guard code == 0 else { throw LaunchError(L("Could not run \(program): \(String(cString: strerror(code)))", "無法執行 \(program):\(String(cString: strerror(code)))")) }
         return pid
     }
 
     /// A pipe that other child processes do not inherit and that never raises SIGPIPE.
     static func pipe() throws -> (read: Int32, write: Int32) {
         var fds: [Int32] = [0, 0]
-        guard Darwin.pipe(&fds) == 0 else { throw LaunchError("無法建立管線:\(String(cString: strerror(errno)))") }
+        guard Darwin.pipe(&fds) == 0 else { throw LaunchError(L("Could not create a pipe: \(String(cString: strerror(errno)))", "無法建立管線:\(String(cString: strerror(errno)))")) }
         fds.forEach { _ = fcntl($0, F_SETFD, FD_CLOEXEC) }
         _ = fcntl(fds[1], F_SETNOSIGPIPE, 1)
         return (fds[0], fds[1])
@@ -64,7 +64,7 @@ final class RequestServer {
         guard listener >= 0, bound == 0, listen(listener, 16) == 0 else {
             if listener >= 0 { Darwin.close(listener) }
             try? FileManager.default.removeItem(at: folder)
-            throw LaunchError("無法建立本機通道:\(String(cString: strerror(errno)))")
+            throw LaunchError(L("Could not create a local socket: \(String(cString: strerror(errno)))", "無法建立本機通道:\(String(cString: strerror(errno)))"))
         }
         _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
         Thread.detachNewThread { [listener, weak self] in
@@ -102,7 +102,7 @@ final class RequestServer {
                 let line = Data(pending[pending.startIndex..<nl])
                 pending = Data(pending[(nl + 1)...])
                 let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
-                var reply = (try? JSONSerialization.data(withJSONObject: answer(request))) ?? Data(#"{"error":"內部錯誤"}"#.utf8)
+                var reply = (try? JSONSerialization.data(withJSONObject: answer(request))) ?? Data(#"{"error":"internal error"}"#.utf8)
                 reply.append(10)
                 var sent = 0
                 while sent < reply.count {

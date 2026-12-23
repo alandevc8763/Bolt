@@ -4,11 +4,11 @@ import JavaScriptCore
 extension ScriptRunner {
     /// Returns the error message, if the script failed.
     func runJavaScript(_ source: String) -> String? {
-        guard let js = JSContext() else { return "無法啟動 JavaScript" }
+        guard let js = JSContext() else { return L("Could not start JavaScript", "無法啟動 JavaScript") }
         var failure: String?
         js.exceptionHandler = { _, error in
             let line = error?.objectForKeyedSubscript("line")?.toInt32() ?? 0
-            failure = (line > 0 ? "第 \(line) 行:" : "") + (error?.toString() ?? "未知錯誤")
+            failure = (line > 0 ? L("Line \(line): ", "第 \(line) 行:") : "") + (error?.toString() ?? L("unknown error", "未知錯誤"))
         }
 
         /// Turns a Swift error into a JavaScript exception.
@@ -24,7 +24,7 @@ extension ScriptRunner {
         /// Regular expressions run in JavaScript, so its own syntax and flags apply.
         func pattern(_ p: JSValue) throws -> ScriptPattern {
             if p.isString { return try Self.literal(p.toString()) }
-            guard let r = p.context.objectForKeyedSubscript("RegExp"), p.isInstance(of: r) else { throw LaunchError("請傳入文字或正規表示式") }
+            guard let r = p.context.objectForKeyedSubscript("RegExp"), p.isInstance(of: r) else { throw LaunchError(L("Pass text or a regular expression", "請傳入文字或正規表示式")) }
             return { output in
                 p.setObject(0, forKeyedSubscript: "lastIndex" as NSString)
                 guard let m = p.invokeMethod("exec", withArguments: [output]), m.isArray else { return nil }
@@ -33,7 +33,7 @@ extension ScriptRunner {
             }
         }
         func waitOne(_ p: JSValue, _ timeout: JSValue) throws -> ScriptMatch {
-            guard let hit = try wait([try pattern(p)], seconds(timeout)) else { throw LaunchError("等待逾時:\(p.toString() ?? "")") }
+            guard let hit = try wait([try pattern(p)], seconds(timeout)) else { throw LaunchError(L("Timed out waiting for: \(p.toString() ?? "")", "等待逾時:\(p.toString() ?? "")")) }
             return hit
         }
 
@@ -49,7 +49,7 @@ extension ScriptRunner {
         let readUntil: @convention(block) (JSValue, JSValue) -> Any? = { p, t in attempt { try waitOne(p, t).before } }
         let expect: @convention(block) (JSValue, JSValue) -> Int = { list, t in
             attempt {
-                guard list.isArray else { throw LaunchError("expect 需要一個陣列") }
+                guard list.isArray else { throw LaunchError(L("expect needs an array", "expect 需要一個陣列")) }
                 let n = Int(list.objectForKeyedSubscript("length").toInt32())
                 return try self.wait((0..<n).map { try pattern(list.atIndex($0)) }, seconds(t))?.index ?? -1
             } ?? -1

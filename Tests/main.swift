@@ -1,5 +1,6 @@
 import Foundation
 
+Language.current = .chinese // most checks below compare Chinese messages
 var failures = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) {
     print((ok ? "ok    " : "FAIL  ") + what + (ok ? "" : "  (line \(line))"))
@@ -420,6 +421,13 @@ let after = try! String(contentsOfFile: kh, encoding: .utf8)
 check(after == "# mine\n\n[db]:2222 ssh-ed25519 \(pub)\nbroken line\n@revoked web ssh-ed25519 \(pub)\n" + late, "only the chosen lines are removed")
 check((try! String(contentsOfFile: kh + ".bolt-backup", encoding: .utf8)) == khText + late && (try! FileManager.default.attributesOfItem(atPath: kh)[.posixPermissions] as! Int) == 0o640, "a backup is kept and permissions stay")
 check(Tags.parse(" prod, 測試、Prod,,db ") == ["prod", "測試", "db"] && Tags.set("PROD", false, in: ["prod", "db"]) == ["db"], "tags")
+
+// Languages
+check(Language("zh-Hant-TW") == .chinese && Language("en-GB") == .english && Language("fr") == .english && Language("") == .english, "language fallback")
+Language.current = .english
+check(L("a", "b") == "a" && plural(1, "host") == "1 host" && plural(2, "host") == "2 hosts", "english text")
+check(AWS.hint(for: "ExpiredTokenException")?.contains("expired") == true && HostKind.mainframe.label == "Mainframe (TN3270)", "english labels")
+Language.current = .chinese
 
 // AWS SSM
 let userCommand = "aws ssm start-session --target i-0123456789abcdef0 --region ap-northeast-1 --profile team-mfa"

@@ -6,7 +6,7 @@ struct HighlightRule: Codable, Identifiable, Equatable {
     enum Color: Int, Codable, CaseIterable, Identifiable {
         case red = 1, green, yellow, blue, magenta, cyan
         var id: Int { rawValue }
-        var label: String { ["紅", "綠", "黃", "藍", "紫", "青"][rawValue - 1] }
+        var label: String { [L("Red", "紅"), L("Green", "綠"), L("Yellow", "黃"), L("Blue", "藍"), L("Purple", "紫"), L("Cyan", "青")][rawValue - 1] }
     }
 
     var id = UUID()
@@ -17,8 +17,8 @@ struct HighlightRule: Codable, Identifiable, Equatable {
     var isEnabled = true
 
     static let defaults: [HighlightRule] = [
-        HighlightRule(pattern: "error, errors, fail, failed, failure, fatal, panic, exception, critical, denied, refused, 錯誤, 失敗", color: .red),
-        HighlightRule(pattern: "warn, warning, warnings, timeout, timed out, deprecated, retrying, 警告, 逾時", color: .yellow),
+        HighlightRule(pattern: "error, errors, fail, failed, failure, fatal, panic, exception, critical, denied, refused, 錯誤, 失敗", color: .red), // not translated
+        HighlightRule(pattern: "warn, warning, warnings, timeout, timed out, deprecated, retrying, 警告, 逾時", color: .yellow), // not translated
         HighlightRule(pattern: "ok, success, successful, successfully, succeeded, passed", color: .green),
         HighlightRule(pattern: #"\b\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?\b"#, isRegex: true, color: .cyan),
     ]
@@ -26,7 +26,7 @@ struct HighlightRule: Codable, Identifiable, Equatable {
     /// nil when there is nothing to look for; throws for a bad regular expression.
     func compile() throws -> NSRegularExpression? {
         if isRegex { return pattern.isEmpty ? nil : try NSRegularExpression(pattern: pattern) }
-        let words = pattern.split { ",,、".contains($0) }.map { String($0).trimmed }.filter { !$0.isEmpty }
+        let words = pattern.split { ",,、".contains($0) }.map { String($0).trimmed }.filter { !$0.isEmpty } // not translated
         guard !words.isEmpty else { return nil }
         // "error" should not match in "terrors", but Chinese has no spaces to look for.
         func isWord(_ c: Character?) -> Bool { c.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } ?? false }

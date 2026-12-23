@@ -10,7 +10,7 @@ mkdir -p "$LIB"
 
 if [[ "${1:-}" == test ]]; then
   rm -f $OUT/tests
-  swiftc "${FLAGS[@]}" -o $OUT/bolt-connect Sources/Connect/main.swift Sources/Core/{Telnet,Serial,LaunchError}.swift
+  swiftc "${FLAGS[@]}" -o $OUT/bolt-connect Sources/Connect/main.swift Sources/Core/{Telnet,Serial,LaunchError,Language}.swift
   swiftc "${FLAGS[@]}" -o $OUT/tests Sources/Core/*.swift Tests/main.swift
   exec $OUT/tests
 fi
@@ -29,11 +29,13 @@ mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
 swiftc "${FLAGS[@]}" -O -wmo -parse-as-library -module-name Bolt -I $LIB -L $LIB -lSwiftTerm \
   -o $APP/Contents/MacOS/Bolt Sources/Core/*.swift Sources/App/*.swift
 swiftc "${FLAGS[@]}" -O -wmo -o $APP/Contents/MacOS/bolt-connect \
-  Sources/Connect/main.swift Sources/Core/Telnet.swift Sources/Core/Serial.swift Sources/Core/LaunchError.swift
+  Sources/Connect/main.swift Sources/Core/{Telnet,Serial,LaunchError,Language}.swift
 strip -x $APP/Contents/MacOS/Bolt $APP/Contents/MacOS/bolt-connect
 rm -rf $APP/Contents/Resources/scripting
 cp -R Resources/scripting $APP/Contents/Resources/scripting
 cp Resources/Info.plist $APP/Contents/Info.plist
+for l in en zh-Hant; do mkdir -p $APP/Contents/Resources/$l.lproj; cp Resources/$l.lproj/*.strings $APP/Contents/Resources/$l.lproj/; done
+cp LICENSE $APP/Contents/Resources/Bolt-LICENSE.txt
 cp Vendor/SwiftTerm/LICENSE $APP/Contents/Resources/SwiftTerm-LICENSE.txt
 codesign --force --sign - $APP/Contents/MacOS/bolt-connect 2>/dev/null
 codesign --force --sign - $APP 2>/dev/null

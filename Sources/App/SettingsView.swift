@@ -3,10 +3,41 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            AppearanceSettings().tabItem { Label("外觀", systemImage: "paintpalette") }
-            HighlightSettings().tabItem { Label("標色", systemImage: "highlighter") }
+            GeneralSettings().tabItem { Label(L("General", "一般"), systemImage: "gearshape") }
+            AppearanceSettings().tabItem { Label(L("Appearance", "外觀"), systemImage: "paintpalette") }
+            HighlightSettings().tabItem { Label(L("Highlighting", "標色"), systemImage: "highlighter") }
         }
         .frame(width: 620, height: 500)
+    }
+}
+
+private struct GeneralSettings: View {
+    @State private var language = Language.chosen
+    private let initial = Language.chosen
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(L("Language", "語言"), selection: $language) {
+                    Text(L("Same as System", "跟隨系統")).tag(Language?.none)
+                    Text("English").tag(Language?.some(.english))
+                    Text(verbatim: "繁體中文").tag(Language?.some(.chinese)) // not translated
+                }
+                .onChange(of: language) { Language.chosen = language }
+            } footer: {
+                if language != initial {
+                    Text(L("Takes effect the next time you open Bolt.", "下次開啟 Bolt 時生效。")).foregroundStyle(.secondary)
+                }
+            }
+            Section(L("Licenses", "授權")) {
+                LabeledContent("Bolt") { license("Bolt-LICENSE") }
+                LabeledContent(L("SwiftTerm (terminal engine)", "SwiftTerm(終端核心)")) { license("SwiftTerm-LICENSE") }
+            }
+        }.formStyle(.grouped)
+    }
+
+    private func license(_ name: String) -> some View {
+        Button("MIT License") { Bundle.main.url(forResource: name, withExtension: "txt").map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(.link)
     }
 }
 
@@ -16,7 +47,7 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("佈景").font(.headline)
+            Text(L("Theme", "佈景")).font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                 ForEach(TerminalTheme.all) { theme in
                     Button { state.setTheme(theme.id) } label: { ThemeCard(theme: theme, isSelected: theme.id == state.themeID) }
@@ -24,13 +55,13 @@ private struct AppearanceSettings: View {
                 }
             }
             Divider().padding(.vertical, 4)
-            Text("字型").font(.headline)
+            Text(L("Font", "字型")).font(.headline)
             HStack {
-                Picker("字型", selection: Binding(get: { state.fontName }, set: { state.setFont(name: $0) })) {
-                    Text("系統等寬字型").tag("")
+                Picker(L("Font", "字型"), selection: Binding(get: { state.fontName }, set: { state.setFont(name: $0) })) {
+                    Text(L("System Monospaced", "系統等寬字型")).tag("")
                     ForEach(fonts, id: \.name) { Text($0.title).tag($0.name) }
                     if !state.fontName.isEmpty, !fonts.contains(where: { $0.name == state.fontName }) {
-                        Text(state.fontName + (fonts.isEmpty ? "" : "(未安裝)")).tag(state.fontName)
+                        Text(state.fontName + (fonts.isEmpty ? "" : L(" (not installed)", "(未安裝)"))).tag(state.fontName)
                     }
                 }.labelsHidden().frame(maxWidth: 280)
                 Stepper(value: Binding(get: { state.fontSize }, set: { state.setFont(size: $0) }), in: 8...32, step: 1) {
@@ -38,7 +69,7 @@ private struct AppearanceSettings: View {
                 }
                 Spacer()
             }
-            Text("user@server:~$ 0O 1lI {} => != 中文測試").font(Font(Theme.font(name: state.fontName, size: state.fontSize) as CTFont))
+            Text("user@server:~$ 0O 1lI {} => != 中文測試").font(Font(Theme.font(name: state.fontName, size: state.fontSize) as CTFont)) // not translated
                 .lineLimit(1).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(UIColor(nsColor: Theme.color(Theme.current.foreground)))
                 .background(UIColor(nsColor: Theme.background), in: RoundedRectangle(cornerRadius: 6))
@@ -76,8 +107,8 @@ private struct HighlightSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("在終端標色關鍵字(⌘⇧H)", isOn: $state.highlighting)
-            Text("只改變顯示的顏色,不影響複製、紀錄和腳本。程式自己上色的文字維持原樣。排在上面的優先。")
+            Toggle(L("Highlight keywords in the terminal (⌘⇧H)", "在終端標色關鍵字(⌘⇧H)"), isOn: $state.highlighting)
+            Text(L("Only changes how text looks, not what is copied, logged or read by scripts. Text already colored by a program is left alone. Rules higher in the list win.", "只改變顯示的顏色,不影響複製、紀錄和腳本。程式自己上色的文字維持原樣。排在上面的優先。"))
                 .font(.caption).foregroundStyle(.secondary)
             List {
                 ForEach($state.highlightRules) { $rule in row($rule) }
@@ -85,15 +116,15 @@ private struct HighlightSettings: View {
             }
             .disabled(!state.highlighting)
             HStack {
-                Button { state.highlightRules.append(HighlightRule()) } label: { Label("新增", systemImage: "plus") }
+                Button { state.highlightRules.append(HighlightRule()) } label: { Label(L("Add", "新增"), systemImage: "plus") }
                 Spacer()
-                Button("恢復預設…") { confirmReset = true }.disabled(state.highlightRules == HighlightRule.defaults)
+                Button(L("Restore Defaults…", "恢復預設…")) { confirmReset = true }.disabled(state.highlightRules == HighlightRule.defaults)
             }
-            .confirmationDialog("恢復成預設的標色規則?", isPresented: $confirmReset) {
-                Button("恢復預設", role: .destructive) { state.highlightRules = HighlightRule.defaults }
-            } message: { Text("你新增或修改的規則會消失。") }
+            .confirmationDialog(L("Restore the default highlighting rules?", "恢復成預設的標色規則?"), isPresented: $confirmReset) {
+                Button(L("Restore Defaults", "恢復預設"), role: .destructive) { state.highlightRules = HighlightRule.defaults }
+            } message: { Text(L("Rules you added or changed will be lost.", "你新增或修改的規則會消失。")) }
             Divider()
-            TextField("試試看", text: $sample).textFieldStyle(.roundedBorder)
+            TextField(L("Try It", "試試看"), text: $sample).textFieldStyle(.roundedBorder)
             Text(colored).font(.body.monospaced()).lineLimit(2).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(UIColor(nsColor: Theme.background), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.15)))
@@ -104,20 +135,20 @@ private struct HighlightSettings: View {
 
     private func row(_ rule: Binding<HighlightRule>) -> some View {
         let r = rule.wrappedValue
-        let problem: String? = state.slowRules.contains(r.id) ? "這個正規表示式太慢,已暫停使用。修改後會重新啟用。"
-            : isInvalid(r) ? "正規表示式有誤" : nil
+        let problem: String? = state.slowRules.contains(r.id) ? L("This regular expression is too slow and has been paused. Edit it to enable it again.", "這個正規表示式太慢,已暫停使用。修改後會重新啟用。")
+            : isInvalid(r) ? L("Invalid regular expression", "正規表示式有誤") : nil
         return HStack(spacing: 8) {
-            Toggle("啟用", isOn: rule.isEnabled).labelsHidden()
+            Toggle(L("Enabled", "啟用"), isOn: rule.isEnabled).labelsHidden()
             Menu {
                 ForEach(HighlightRule.Color.allCases) { c in Button(c.label) { rule.wrappedValue.color = c } }
             } label: { Circle().fill(UIColor(nsColor: Theme.color(Theme.current.highlight(r.color)))).frame(width: 14, height: 14) }
-                .buttonStyle(.plain).help("顏色:\(r.color.label)").accessibilityLabel("顏色:\(r.color.label)")
-            TextField(r.isRegex ? "正規表示式" : "關鍵字,用逗號分隔", text: rule.pattern).textFieldStyle(.roundedBorder)
+                .buttonStyle(.plain).help(L("Color: \(r.color.label)", "顏色:\(r.color.label)")).accessibilityLabel(L("Color: \(r.color.label)", "顏色:\(r.color.label)"))
+            TextField(r.isRegex ? L("Regular expression", "正規表示式") : L("Keywords, separated by commas", "關鍵字,用逗號分隔"), text: rule.pattern).textFieldStyle(.roundedBorder)
                 .font(r.isRegex ? .callout.monospaced() : .callout).autocorrectionDisabled()
             if let problem { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem).accessibilityLabel(problem) }
-            Toggle("正規", isOn: rule.isRegex).toggleStyle(.checkbox).font(.caption).help("當成正規表示式,區分大小寫")
+            Toggle(L("Regex", "正規"), isOn: rule.isRegex).toggleStyle(.checkbox).font(.caption).help(L("Treat as a regular expression, case sensitive", "當成正規表示式,區分大小寫"))
             Button { state.highlightRules.removeAll { $0.id == r.id } } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).help("刪除").accessibilityLabel("刪除")
+                .buttonStyle(.borderless).help(L("Delete", "刪除")).accessibilityLabel(L("Delete", "刪除"))
         }
     }
 

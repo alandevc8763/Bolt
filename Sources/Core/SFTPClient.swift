@@ -52,15 +52,15 @@ struct SFTPError: LocalizedError, Equatable {
     var message: String
     var errorDescription: String? {
         switch Code(rawValue: code) {
-        case .noSuchFile: return "找不到檔案或資料夾"
-        case .permissionDenied: return "沒有權限"
-        case .unsupported: return "伺服器不支援這個操作"
+        case .noSuchFile: return L("No such file or folder", "找不到檔案或資料夾")
+        case .permissionDenied: return L("Permission denied", "沒有權限")
+        case .unsupported: return L("The server does not support this", "伺服器不支援這個操作")
         case .disconnected: return message
-        default: return "伺服器回報失敗" + (message.isEmpty || message == "Failure" ? "" : ":" + message)
+        default: return L("The server reported a failure", "伺服器回報失敗") + (message.isEmpty || message == "Failure" ? "" : ":" + message)
         }
     }
     func has(_ c: Code) -> Bool { code == c.rawValue }
-    static func disconnected(_ m: String = "SFTP 連線已中斷") -> SFTPError { SFTPError(code: Code.disconnected.rawValue, message: m) }
+    static func disconnected(_ m: String = L("The SFTP connection was lost", "SFTP 連線已中斷")) -> SFTPError { SFTPError(code: Code.disconnected.rawValue, message: m) }
 }
 
 /// SFTP protocol version 3 over a pair of descriptors. Thread-safe: requests from several
@@ -84,7 +84,7 @@ final class SFTPClient {
         private(set) var at: Int
         init(_ d: Data) { data = d; at = d.startIndex }
         private mutating func take(_ n: Int) throws -> Data {
-            guard n >= 0, data.endIndex - at >= n else { throw SFTPError.disconnected("伺服器的回應格式不正確") }
+            guard n >= 0, data.endIndex - at >= n else { throw SFTPError.disconnected(L("The server sent an invalid reply", "伺服器的回應格式不正確")) }
             defer { at += n }
             return data[at..<at + n]
         }
@@ -142,7 +142,7 @@ final class SFTPClient {
         w.u32(5); w.u8(Kind.initialize.rawValue); w.u32(3)
         write(w.data)
         var (_, r) = try version.wait()
-        guard try r.u32() >= 3 else { throw SFTPError.disconnected("伺服器的 SFTP 版本太舊") }
+        guard try r.u32() >= 3 else { throw SFTPError.disconnected(L("The server's SFTP version is too old", "伺服器的 SFTP 版本太舊")) }
         while !r.isAtEnd { extensions.insert(String(decoding: try r.string(), as: UTF8.self)); _ = try r.string() }
     }
 
@@ -175,7 +175,7 @@ final class SFTPClient {
         let length = Int(try header.u32())
         guard length >= 1, length <= 1 << 20, let kind = Kind(rawValue: try header.u8()) else {
             // Usually a login script on the server that prints text.
-            throw SFTPError.disconnected("伺服器傳回的不是 SFTP 資料,可能是遠端的 .bashrc 等啟動檔印出了文字")
+            throw SFTPError.disconnected(L("The server did not reply with SFTP data. A startup file such as .bashrc on the remote host may be printing text", "伺服器傳回的不是 SFTP 資料,可能是遠端的 .bashrc 等啟動檔印出了文字"))
         }
         var r = Reader(try readExactly(length - 1))
         if kind == .version { version.fulfil(.success((kind, r))); return }
@@ -217,7 +217,7 @@ final class SFTPClient {
     private func expect(_ reply: Reply, _ wanted: Kind) throws -> Reader {
         var (kind, r) = try reply.wait()
         if kind == wanted && kind != .status { return r }
-        guard kind == .status else { throw SFTPError.disconnected("伺服器的回應格式不正確") }
+        guard kind == .status else { throw SFTPError.disconnected(L("The server sent an invalid reply", "伺服器的回應格式不正確")) }
         let code = try r.u32()
         if code == 0 && wanted == .status { return r }
         throw SFTPError(code: code, message: r.isAtEnd ? "" : String(decoding: try r.string(), as: UTF8.self))

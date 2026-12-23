@@ -12,7 +12,7 @@ struct Launch: Hashable {
     /// With `forward`, the connection only carries that port forward and runs no shell.
     static func resolve(_ host: Host, shell: String, forward: Forward? = nil) throws -> Launch {
         if forward != nil, !host.kind.canForward {
-            throw LaunchError("只有 SSH、gcloud 和 AWS SSM 主機可以做轉發")
+            throw LaunchError(L("Only SSH, gcloud and AWS SSM hosts can be used for forwarding", "只有 SSH、gcloud 和 AWS SSM 主機可以做轉發"))
         }
         let host = try host.withIdentity()
         switch host.kind {
@@ -21,7 +21,7 @@ struct Launch: Hashable {
 
         case .command:
             let line = host.command.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty else { throw LaunchError("請輸入要執行的指令") }
+            guard !line.isEmpty else { throw LaunchError(L("Enter a command to run", "請輸入要執行的指令")) }
             // Login + interactive so the user's PATH, aliases and functions apply.
             return Launch(program: shell, args: ["-l", "-i", "-c", line])
 
@@ -29,18 +29,18 @@ struct Launch: Hashable {
             return Launch(program: "aws", args: try AWS.arguments(for: host, forward: forward))
 
         case .telnet:
-            let address = try target(host, what: "主機位址", withUser: false)
+            let address = try target(host, what: L("host address", "主機位址"), withUser: false)
             return Launch(program: helper, args: ["telnet", address, try port(host) ?? "23"])
 
         case .serial:
             let device = host.address.trimmed
-            guard device.hasPrefix("/dev/") else { throw LaunchError("請選擇序列埠裝置") }
+            guard device.hasPrefix("/dev/") else { throw LaunchError(L("Choose a serial device", "請選擇序列埠裝置")) }
             return Launch(program: helper, args: ["serial", device] + host.serial.arguments)
 
         case .mainframe:
             // c3270 syntax: [L:][LU@]host[:port]
-            var name = try target(host, what: "主機位址", withUser: false)
-            guard !(name + host.luName).contains(where: { $0.isWhitespace || $0 == "@" }) else { throw LaunchError("主機位址或 LU 名稱的格式不正確") }
+            var name = try target(host, what: L("host address", "主機位址"), withUser: false)
+            guard !(name + host.luName).contains(where: { $0.isWhitespace || $0 == "@" }) else { throw LaunchError(L("Invalid host address or LU name", "主機位址或 LU 名稱的格式不正確")) }
             if name.contains(":"), !name.hasPrefix("[") { name = "[\(name)]" }
             if !host.luName.trimmed.isEmpty { name = host.luName.trimmed + "@" + name }
             if host.useTLS { name = "L:" + name }
@@ -60,12 +60,12 @@ struct Launch: Hashable {
             args += try ShellWords.split(host.sshArgs)
             let remote = forward == nil ? host.remoteCommand.trimmed : ""
             if !remote.isEmpty { args.append("-t") }
-            args += ["--", try target(host, what: "主機位址")]
+            args += ["--", try target(host, what: L("host address", "主機位址"))]
             if !remote.isEmpty { args.append(remote) }
             return Launch(program: "ssh", args: args)
 
         case .gcloud:
-            var args = ["compute", "ssh", try target(host, what: "執行個體名稱")]
+            var args = ["compute", "ssh", try target(host, what: L("instance name", "執行個體名稱"))]
             if !host.project.trimmed.isEmpty { args.append("--project=" + host.project.trimmed) }
             if !host.zone.trimmed.isEmpty { args.append("--zone=" + host.zone.trimmed) }
             switch host.route {
@@ -121,7 +121,7 @@ struct Launch: Hashable {
         return launch
     }
 
-    private static let unsupported = "檔案傳輸只支援 SSH 和 gcloud 連線"
+    private static let unsupported = L("File transfer only works over SSH and gcloud connections", "檔案傳輸只支援 SSH 和 gcloud 連線")
 
     /// Copy-pasteable form, shown in the editor as a live preview.
     var preview: String {
@@ -133,15 +133,15 @@ struct Launch: Hashable {
     private static func port(_ host: Host) throws -> String? {
         let port = host.port.trimmed
         if port.isEmpty { return nil }
-        guard let n = Int(port), (1...65535).contains(n) else { throw LaunchError("連接埠必須是 1–65535") }
+        guard let n = Int(port), (1...65535).contains(n) else { throw LaunchError(L("The port must be 1–65535", "連接埠必須是 1–65535")) }
         return String(n)
     }
 
     private static func target(_ host: Host, what: String, withUser: Bool = true) throws -> String {
         let address = host.address.trimmed, user = withUser ? host.user.trimmed : ""
-        guard !address.isEmpty else { throw LaunchError("請輸入\(what)") }
+        guard !address.isEmpty else { throw LaunchError(L("Enter the \(what)", "請輸入\(what)")) }
         // A leading dash would be parsed as an option (e.g. -oProxyCommand=…).
-        guard !address.hasPrefix("-"), !user.hasPrefix("-") else { throw LaunchError("\(what)與使用者不能以「-」開頭") }
+        guard !address.hasPrefix("-"), !user.hasPrefix("-") else { throw LaunchError(L("The \(what) and user cannot start with “-”", "\(what)與使用者不能以「-」開頭")) }
         return user.isEmpty ? address : user + "@" + address
     }
 
@@ -162,14 +162,14 @@ enum ShellWords {
             if let q = quote {
                 if ch == q { quote = nil }
                 else if ch == "\\", q == "\"" {
-                    guard let next = it.next() else { throw LaunchError("參數結尾有多餘的反斜線") }
+                    guard let next = it.next() else { throw LaunchError(L("The options end with an extra backslash", "參數結尾有多餘的反斜線")) }
                     if !"\"\\$`".contains(next) { current.append("\\") }
                     current.append(next)
                 } else { current.append(ch) }
             } else if ch == "'" || ch == "\"" {
                 quote = ch; inWord = true
             } else if ch == "\\" {
-                guard let next = it.next() else { throw LaunchError("參數結尾有多餘的反斜線") }
+                guard let next = it.next() else { throw LaunchError(L("The options end with an extra backslash", "參數結尾有多餘的反斜線")) }
                 current.append(next); inWord = true
             } else if ch.isWhitespace {
                 if inWord { words.append(current); current = ""; inWord = false }
@@ -177,7 +177,7 @@ enum ShellWords {
                 current.append(ch); inWord = true
             }
         }
-        guard quote == nil else { throw LaunchError("參數的引號沒有成對") }
+        guard quote == nil else { throw LaunchError(L("The options contain an unmatched quote", "參數的引號沒有成對")) }
         if inWord { words.append(current) }
         return words
     }

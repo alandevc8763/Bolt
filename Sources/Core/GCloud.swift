@@ -42,6 +42,6 @@ enum GCloud {
 
     private static func run(_ args: [String]) async throws -> Data {
         try await CommandLineTool.run("gcloud", args, environment: ["CLOUDSDK_CORE_DISABLE_PROMPTS": "1"],
-                                      missing: "找不到 gcloud。請先安裝 Google Cloud CLI,並確認終端機裡可以執行。")
+                                      missing: L("Could not find gcloud. Install the Google Cloud CLI and check that it runs in a terminal.", "找不到 gcloud。請先安裝 Google Cloud CLI,並確認終端機裡可以執行。"))
     }
 }

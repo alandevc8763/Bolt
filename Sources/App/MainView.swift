@@ -33,8 +33,8 @@ struct MainView: View {
         .sheet(item: $state.editing) { HostEditor(host: $0) }
         .sheet(isPresented: $state.showGCloudImport) { GCloudImport() }
         .sheet(isPresented: $state.showAWSImport) { AWSImport() }
-        .alert("發生問題", isPresented: Binding(get: { state.errorMessage != nil }, set: { if !$0 { state.errorMessage = nil } })) {
-            Button("好") {}
+        .alert(L("Something Went Wrong", "發生問題"), isPresented: Binding(get: { state.errorMessage != nil }, set: { if !$0 { state.errorMessage = nil } })) {
+            Button(L("OK", "好")) {}
         } message: { Text(state.errorMessage ?? "") }
     }
 }
@@ -48,11 +48,11 @@ struct TabStrip: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { state.showVault() } label: {
-                Label("主機庫", systemImage: "square.grid.2x2.fill").padding(.horizontal, 12).padding(.vertical, 5)
+                Label(L("Vault", "主機庫"), systemImage: "square.grid.2x2.fill").padding(.horizontal, 12).padding(.vertical, 5)
                     .background(state.showsVault ? UIColor.primary.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
             }
-            .foregroundStyle(state.showsVault ? .primary : .secondary).help("主機庫 ⌘⇧K")
+            .foregroundStyle(state.showsVault ? .primary : .secondary).help(L("Vault ⌘⇧K", "主機庫 ⌘⇧K"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(state.tabs) { tab in
@@ -64,11 +64,11 @@ struct TabStrip: View {
                     }
                 }
             }.fixedSize(horizontal: state.tabs.count < 4, vertical: false)
-            icon("快速連線 ⌘K", "plus") { state.showPalette = true }
+            icon(L("Quick Connect ⌘K", "快速連線 ⌘K"), "plus") { state.showPalette = true }
             Spacer(minLength: 20)
             if !state.showsVault {
-                icon("向右分割 ⌘D", "rectangle.split.2x1") { state.split(vertical: true) }
-                icon("Snippets、腳本、轉發與檔案", "sidebar.right") { state.showTools.toggle() }
+                icon(L("Split Right ⌘D", "向右分割 ⌘D"), "rectangle.split.2x1") { state.split(vertical: true) }
+                icon(L("Snippets, scripts, forwarding and files", "Snippets、腳本、轉發與檔案"), "sidebar.right") { state.showTools.toggle() }
             }
         }
         .buttonStyle(.plain)
@@ -136,12 +136,12 @@ struct TabItem: View {
         HStack(spacing: 7) {
             Circle().fill(session.isLive ? UIColor.green : .secondary).frame(width: 6, height: 6)
             if session.recorder != nil {
-                Image(systemName: "record.circle").foregroundStyle(.red).help("正在記錄").accessibilityLabel("正在記錄")
+                Image(systemName: "record.circle").foregroundStyle(.red).help(L("Recording", "正在記錄")).accessibilityLabel(L("Recording", "正在記錄"))
             }
             Text(session.host.displayName).lineLimit(1).frame(maxWidth: 180)
             if count > 1 { Text("\(count)").font(.caption2).foregroundStyle(.secondary) }
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                .buttonStyle(.borderless).help("關閉分頁").accessibilityLabel("關閉分頁")
+                .buttonStyle(.borderless).help(L("Close Tab", "關閉分頁")).accessibilityLabel(L("Close Tab", "關閉分頁"))
         }
         .font(.callout)
         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -151,12 +151,12 @@ struct TabItem: View {
         .onTapGesture(perform: select)
         .help(session.title)
         .contextMenu {
-            Button(session.recorder == nil ? "開始記錄" : "停止記錄") { session.setRecording(session.recorder == nil) }
+            Button(session.recorder == nil ? L("Start Recording", "開始記錄") : L("Stop Recording", "停止記錄")) { session.setRecording(session.recorder == nil) }
             if let url = session.recorder?.url {
-                Button("在 Finder 顯示紀錄") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button(L("Show Log in Finder", "在 Finder 顯示紀錄")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Divider()
-            Button("關閉分頁", action: close)
+            Button(L("Close Tab", "關閉分頁"), action: close)
         }
     }
 }
@@ -198,10 +198,10 @@ struct SessionView: View {
             ScriptBar(session: session)
             if case .ended(let reason) = session.state {
                 HStack {
-                    Text(reason).lineLimit(3).help("在終端按 Enter 也能重新連線")
+                    Text(reason).lineLimit(3).help(L("You can also press Enter in the terminal to reconnect", "在終端按 Enter 也能重新連線"))
                     Spacer(minLength: 4)
-                    Button("重新連線") { session.start(); state.focusTerminal() }
-                    Button("關閉") { state.close(session) }
+                    Button(L("Reconnect", "重新連線")) { session.start(); state.focusTerminal() }
+                    Button(L("Close", "關閉")) { state.close(session) }
                 }
                 .font(.callout).padding(10).background(.primary.opacity(0.08))
             }

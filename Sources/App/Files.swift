@@ -46,8 +46,8 @@ final class FileBrowser: ObservableObject {
         ShellEnvironment.shared.whenReady { [self] env in
             guard !closed else { return }
             do {
-                guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。") }
-                guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError("App 不完整,請重新建置 Bolt") }
+                guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError(L("Could not find \(launch.program). Check that it runs in a terminal.", "找不到 \(launch.program),請確認終端機裡可以執行它。")) }
+                guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError(L("The app is incomplete. Reinstall or rebuild Bolt.", "App 不完整,請重新建置 Bolt")) }
                 let broker = SecretBroker.make(for: host, launch: launch, environment: env)
                 let c = try SFTPConnection(launch, program: program, helper: helper, environment: env,
                                            ask: { [weak self] q in
@@ -87,7 +87,7 @@ final class FileBrowser: ObservableObject {
         connection = nil
         question.map { $0.sheetParent?.endSheet($0, returnCode: .cancel) }
         isLoading = false
-        state = .ended(startError ?? reason ?? "已取消連線")
+        state = .ended(startError ?? reason ?? L("Connection cancelled", "已取消連線"))
         onIdle()
     }
 
@@ -97,11 +97,11 @@ final class FileBrowser: ObservableObject {
         DispatchQueue.main.async { [self] in
             if case .notice(let text) = q { state = .connecting(text); done.signal(); return }
             guard !closed, let window = NSApp.boltWindow else { done.signal(); return }
-            let info = "檔案傳輸 · \(host.shortName)"
+            let info = L("File transfer · \(host.shortName)", "檔案傳輸 · \(host.shortName)")
             let finish: (String?) -> Void = { answer = $0; self.question = nil; done.signal() }
             switch q {
-            case .confirm(let text): question = askSheet(text.trimmed, info: info, field: nil, ok: "信任並繼續", on: window) { finish($0.map { _ in "yes" }) }
-            case .secret(let text), .notice(let text): question = askSheet(text.trimmed, info: info, field: (true, ""), ok: "好", on: window, done: finish)
+            case .confirm(let text): question = askSheet(text.trimmed, info: info, field: nil, ok: L("Trust and Continue", "信任並繼續"), on: window) { finish($0.map { _ in "yes" }) }
+            case .secret(let text), .notice(let text): question = askSheet(text.trimmed, info: info, field: (true, ""), ok: L("OK", "好"), on: window, done: finish)
             }
         }
         done.wait()
@@ -167,9 +167,9 @@ final class FileBrowser: ObservableObject {
                 guard !conflicts.isEmpty else { startUpload(files, to: directory, replacing: []); return }
                 guard let window = NSApp.boltWindow else { return }
                 let alert = NSAlert()
-                alert.messageText = "遠端已有\(Self.title(conflicts))"
-                alert.informativeText = "\(host.shortName):\(directory.display)\n取代後無法復原。同名的資料夾會合併,裡面的同名檔案會被取代。"
-                for t in ["略過", "取代", "取消"] { alert.addButton(withTitle: t) }
+                alert.messageText = L("The server already has \(Self.title(conflicts))", "遠端已有\(Self.title(conflicts))")
+                alert.informativeText = L("\(host.shortName): \(directory.display)\nReplacing cannot be undone. Folders with the same name are merged, and files with the same name inside them are replaced.", "\(host.shortName):\(directory.display)\n取代後無法復原。同名的資料夾會合併,裡面的同名檔案會被取代。")
+                for t in [L("Skip", "略過"), L("Replace", "取代"), L("Cancel", "取消")] { alert.addButton(withTitle: t) }
                 alert.buttons[1].hasDestructiveAction = true
                 alert.buttons[2].keyEquivalent = "\u{1b}"
                 alert.beginSheetModal(for: window) { [self] response in
@@ -200,7 +200,7 @@ final class FileBrowser: ObservableObject {
                 switch result {
                 case .success(let urls):
                     transfers[i].created = urls
-                    transfers[i].state = s.failures.isEmpty ? .done : .failed(s.failures.prefix(3).joined(separator: "\n") + (s.failures.count > 3 ? "\n…共 \(s.failures.count) 個問題" : ""))
+                    transfers[i].state = s.failures.isEmpty ? .done : .failed(s.failures.prefix(3).joined(separator: "\n") + (s.failures.count > 3 ? L("\n…\(s.failures.count) problems in total", "\n…共 \(s.failures.count) 個問題") : ""))
                 case .failure(let e): transfers[i].state = e is CancellationError ? .cancelled : .failed(e.localizedDescription)
                 }
                 if isUpload { refresh() }
@@ -219,7 +219,7 @@ final class FileBrowser: ObservableObject {
         }
     }
 
-    private static func title(_ names: [String]) -> String { names.count == 1 ? "「\(names[0])」" : " \(names.count) 個項目" }
+    private static func title(_ names: [String]) -> String { names.count == 1 ? L("“\(names[0])”", "「\(names[0])」") : L("\(names.count) of these items", " \(names.count) 個項目") }
 }
 
 /// A question as a sheet, so other sessions keep running. Without `field` it is a yes/no
@@ -230,7 +230,7 @@ func askSheet(_ message: String, info: String, field: (secret: Bool, initial: St
     alert.messageText = message
     alert.informativeText = info
     alert.addButton(withTitle: ok)
-    alert.addButton(withTitle: "取消")
+    alert.addButton(withTitle: L("Cancel", "取消"))
     // NSAlert only binds Escape to a button literally titled "Cancel".
     alert.buttons[1].keyEquivalent = "\u{1b}"
     var input: NSTextField?
@@ -261,12 +261,12 @@ struct FilesPanel: View {
                     FileList(browser: browser).id(ObjectIdentifier(browser))
                 } else {
                     VStack(spacing: 14) {
-                        Text("瀏覽「\(host.shortName)」的檔案,\n會另外開一條 SFTP 連線。").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("連線") { state.openFiles() }.buttonStyle(.borderedProminent)
+                        Text(L("Browse the files on “\(host.shortName)”.\nThis opens a separate SFTP connection.", "瀏覽「\(host.shortName)」的檔案,\n會另外開一條 SFTP 連線。")).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button(L("Connect", "連線")) { state.openFiles() }.buttonStyle(.borderedProminent)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else { PanelEmpty(text: "檔案傳輸只支援\nSSH 和 gcloud 連線。" + (host.kind == .aws ? "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。" : "") + "") }
-        } else { PanelEmpty(text: "先開啟一個 SSH 或\ngcloud 連線。") }
+            } else { PanelEmpty(text: L("File transfer only works over\nSSH and gcloud connections.", "檔案傳輸只支援\nSSH 和 gcloud 連線。") + (host.kind == .aws ? L("\n\nFor AWS hosts, use SSH over SSM\nas described in the README.", "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。") : "") + "") }
+        } else { PanelEmpty(text: L("Open an SSH or\ngcloud connection first.", "先開啟一個 SSH 或\ngcloud 連線。")) }
     }
 }
 
@@ -287,14 +287,14 @@ private struct FileList: View {
         case .connecting(let notice):
             VStack(spacing: 12) {
                 ProgressView()
-                Text(notice ?? "正在連線到「\(browser.host.shortName)」…").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("取消") { state.closeFiles(browser) }
+                Text(notice ?? L("Connecting to “\(browser.host.shortName)”…", "正在連線到「\(browser.host.shortName)」…")).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(L("Cancel", "取消")) { state.closeFiles(browser) }
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ended(let reason):
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
-                HStack { Button("關閉") { state.closeFiles(browser) }; Button("重新連線") { browser.connect() } }
+                HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }; Button(L("Reconnect", "重新連線")) { browser.connect() } }
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             transfers
         case .ready:
@@ -309,9 +309,9 @@ private struct FileList: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            icon("chevron.up", "上一層") { browser.go(browser.path.parent) }.disabled(browser.path.isRoot)
-            icon("house", "登入時的資料夾") { browser.go(typed: "~") }
-            TextField("路徑", text: $typedPath).textFieldStyle(.roundedBorder).font(.callout)
+            icon("chevron.up", L("Parent Folder", "上一層")) { browser.go(browser.path.parent) }.disabled(browser.path.isRoot)
+            icon("house", L("Login Folder", "登入時的資料夾")) { browser.go(typed: "~") }
+            TextField(L("Path", "路徑"), text: $typedPath).textFieldStyle(.roundedBorder).font(.callout)
                 .foregroundStyle(editingPath ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear)).focused($editingPath)
                 .overlay {
                     // A text field cannot keep the end of a long path in view.
@@ -322,12 +322,12 @@ private struct FileList: View {
                 }
                 .help(browser.path.display)
                 .onSubmit { editingPath = false; browser.go(typed: typedPath) }
-            if browser.isLoading { ProgressView().controlSize(.small) } else { icon("arrow.clockwise", "重新整理") { browser.refresh() } }
+            if browser.isLoading { ProgressView().controlSize(.small) } else { icon("arrow.clockwise", L("Refresh", "重新整理")) { browser.refresh() } }
             Menu {
-                Toggle("顯示隱藏檔", isOn: $showHidden)
+                Toggle(L("Show Hidden Files", "顯示隱藏檔"), isOn: $showHidden)
                 Divider()
-                Button("中斷 SFTP 連線") { state.closeFiles(browser) }
-            } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("更多")
+                Button(L("Disconnect SFTP", "中斷 SFTP 連線")) { state.closeFiles(browser) }
+            } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("More", "更多"))
         }
         .padding(8)
         .onAppear { typedPath = browser.path.display }
@@ -354,23 +354,23 @@ private struct FileList: View {
         }
         .contextMenu(forSelectionType: RemotePath.self) { paths in
             let items = visible.filter { paths.contains($0.path) }
-            if items.count == 1, items[0].attributes.isDirectory { Button("打開") { browser.go(items[0].path) } }
+            if items.count == 1, items[0].attributes.isDirectory { Button(L("Open", "打開")) { browser.go(items[0].path) } }
             if !items.isEmpty {
-                Button("下載") { download(items) }
-                Button("下載到…") { chooseFolder { browser.download(items, to: $0) } }
+                Button(L("Download", "下載")) { download(items) }
+                Button(L("Download To…", "下載到…")) { chooseFolder { browser.download(items, to: $0) } }
                 Divider()
-                Button("拷貝路徑") {
+                Button(L("Copy Path", "拷貝路徑")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(items.map(\.path.display).joined(separator: "\n"), forType: .string)
                 }
-            } else { Button("上傳…", action: chooseUpload) }
+            } else { Button(L("Upload…", "上傳…"), action: chooseUpload) }
         } primaryAction: { paths in
             let items = visible.filter { paths.contains($0.path) }
             if items.count == 1, items[0].attributes.isDirectory { browser.go(items[0].path) } else { download(items) }
         }
         .overlay {
             if visible.isEmpty, !browser.isLoading {
-                Text(browser.entries.isEmpty ? "空資料夾" : "只有隱藏檔").foregroundStyle(.secondary).allowsHitTesting(false)
+                Text(browser.entries.isEmpty ? L("Empty folder", "空資料夾") : L("Only hidden files", "只有隱藏檔")).foregroundStyle(.secondary).allowsHitTesting(false)
             }
             if dropping { RoundedRectangle(cornerRadius: 6).stroke(.tint, lineWidth: 2).padding(2).allowsHitTesting(false) }
         }
@@ -393,7 +393,7 @@ private struct FileList: View {
             HStack(alignment: .top) {
                 Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
                 Spacer(minLength: 4)
-                icon("xmark", "關閉") { browser.error = nil }
+                icon("xmark", L("Close", "關閉")) { browser.error = nil }
             }.padding(8)
         }
         if !browser.transfers.isEmpty {
@@ -406,10 +406,10 @@ private struct FileList: View {
 
     private var footer: some View {
         HStack {
-            Button(action: chooseUpload) { Label("上傳…", systemImage: "square.and.arrow.up") }
+            Button(action: chooseUpload) { Label(L("Upload…", "上傳…"), systemImage: "square.and.arrow.up") }
             Spacer()
-            Button { download(selected) } label: { Label("下載", systemImage: "square.and.arrow.down") }
-                .disabled(selected.isEmpty).help("下載選取的項目到「下載項目」")
+            Button { download(selected) } label: { Label(L("Download", "下載"), systemImage: "square.and.arrow.down") }
+                .disabled(selected.isEmpty).help(L("Download the selected items to Downloads", "下載選取的項目到「下載項目」"))
         }.buttonStyle(.borderless).padding(10)
     }
 
@@ -420,14 +420,14 @@ private struct FileList: View {
 
     private func chooseFolder(_ then: @escaping (URL) -> Void) {
         let p = NSOpenPanel()
-        p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.prompt = "下載到這裡"
+        p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.prompt = L("Download Here", "下載到這裡")
         p.begin { if $0 == .OK, let url = p.url { then(url) } }
     }
 
     private func chooseUpload() {
         let p = NSOpenPanel()
-        p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = "上傳"
-        p.message = "上傳到 \(browser.path.display)"
+        p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = L("Upload", "上傳")
+        p.message = L("Upload to \(browser.path.display)", "上傳到 \(browser.path.display)")
         p.begin { if $0 == .OK { browser.upload(p.urls) } }
     }
 }
@@ -445,27 +445,27 @@ private struct TransferRow: View {
                 Spacer(minLength: 4)
                 if !transfer.created.isEmpty {
                     Button { NSWorkspace.shared.activateFileViewerSelecting(transfer.created) } label: { Image(systemName: "folder") }
-                        .buttonStyle(.borderless).help("在 Finder 顯示").accessibilityLabel("在 Finder 顯示")
+                        .buttonStyle(.borderless).help(L("Show in Finder", "在 Finder 顯示")).accessibilityLabel(L("Show in Finder", "在 Finder 顯示"))
                 }
                 Button { clear(transfer) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
-                    .help(transfer.state == .running ? "取消" : "清除").accessibilityLabel(transfer.state == .running ? "取消" : "清除")
+                    .help(transfer.state == .running ? L("Cancel", "取消") : L("Clear", "清除")).accessibilityLabel(transfer.state == .running ? L("Cancel", "取消") : L("Clear", "清除"))
             }
             switch transfer.state {
             case .running:
                 // The listed size can be too small, for example for a growing log.
                 ProgressView(value: s.totalBytes > 0 ? min(1, Double(s.bytes) / Double(s.totalBytes)) : 0)
                 Text(amount(s)).foregroundStyle(.secondary)
-            case .done: Text("完成 · " + amount(s)).foregroundStyle(.secondary)
-            case .cancelled: Text("已取消").foregroundStyle(.secondary)
+            case .done: Text(L("Done · ", "完成 · ") + amount(s)).foregroundStyle(.secondary)
+            case .cancelled: Text(L("Cancelled", "已取消")).foregroundStyle(.secondary)
             case .failed(let m):
-                Text((s.files > 0 ? "完成 \(s.files) 個檔案,其他有問題:\n" : "") + m).foregroundStyle(.orange).textSelection(.enabled)
+                Text((s.files > 0 ? L("\(plural(s.files, "file")) done, the rest had problems:\n", "完成 \(s.files) 個檔案,其他有問題:\n") : "") + m).foregroundStyle(.orange).textSelection(.enabled)
             }
         }.font(.caption)
     }
 
     private func amount(_ s: TransferProgress.Snapshot) -> String {
         let done = Int64(clamping: s.bytes).formatted(.byteCount(style: .file)), total = Int64(clamping: s.totalBytes).formatted(.byteCount(style: .file))
-        let files = s.totalFiles > 1 ? "\(s.files) / \(s.totalFiles) 個檔案 · " : ""
+        let files = s.totalFiles > 1 ? L("\(s.files) of \(s.totalFiles) files · ", "\(s.files) / \(s.totalFiles) 個檔案 · ") : ""
         return files + (transfer.state == .running ? "\(done) / \(total)" : done)
     }
 }

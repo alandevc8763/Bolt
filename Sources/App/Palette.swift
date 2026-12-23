@@ -22,18 +22,18 @@ struct Palette: View {
         }
         if state.currentSession?.isLive == true {
             for s in state.snippets where q.isEmpty || s.matches(q) {
-                out.append(Item(id: s.id.uuidString, title: s.displayName, detail: "執行片段", symbol: "text.badge.plus") { state.send(s, run: true) })
+                out.append(Item(id: s.id.uuidString, title: s.displayName, detail: L("Run snippet", "執行片段"), symbol: "text.badge.plus") { state.send(s, run: true) })
             }
         }
         if state.currentSession?.isLive == true {
             for name in state.scripts where q.isEmpty || name.localizedCaseInsensitiveContains(q) {
-                out.append(Item(id: "script/" + name, title: name, detail: "執行腳本", symbol: "applescript") { state.runScript(name) })
+                out.append(Item(id: "script/" + name, title: name, detail: L("Run script", "執行腳本"), symbol: "applescript") { state.runScript(name) })
             }
         }
         if !q.isEmpty {
             let h = Host.typed(q)
-            let run = Item(id: "run", title: "執行 \(q)", detail: "在新分頁執行這條指令", symbol: "play.fill") { state.open(h) }
-            let save = Item(id: "save", title: "存成主機…", detail: q, symbol: "plus") { state.editing = h }
+            let run = Item(id: "run", title: L("Run \(q)", "執行 \(q)"), detail: L("Run this command in a new tab", "在新分頁執行這條指令"), symbol: "play.fill") { state.open(h) }
+            let save = Item(id: "save", title: L("Save as Host…", "存成主機…"), detail: q, symbol: "plus") { state.editing = h }
             // Something with arguments is a command, not a search.
             if q.contains(" ") && out.isEmpty { out = [run, save] } else { out += [run, save] }
         }
@@ -45,7 +45,7 @@ struct Palette: View {
         ZStack(alignment: .top) {
             UIColor.black.opacity(0.35).ignoresSafeArea().onTapGesture(perform: dismiss)
             VStack(spacing: 0) {
-                TextField("搜尋主機、片段與腳本,或貼上連線指令", text: $query)
+                TextField(L("Search hosts, snippets and scripts, or paste a command", "搜尋主機、片段與腳本,或貼上連線指令"), text: $query)
                     .textFieldStyle(.plain).font(.title3).padding(14)
                     .focused($focused)
                     .onSubmit { pick(items) }

@@ -110,7 +110,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         let folder = ScriptFolder.standard, text = try folder.read(name)
         if ScriptLanguage(name: name) == .javaScript { return .javaScript(text) }
         guard let support = Bundle.main.resourceURL?.appendingPathComponent("scripting"),
-              let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError("App 不完整,請重新建置 Bolt") }
+              let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError(L("The app is incomplete. Reinstall or rebuild Bolt.", "App 不完整,請重新建置 Bolt")) }
         return .program(file: try folder.file(name), support: support, helper: helper) { ShellEnvironment.shared.wait() }
     }
 
@@ -139,7 +139,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     func start() {
         retry?.cancel()
         retry = nil
-        if case .ended = state { recorder?.note("重新連線") }
+        if case .ended = state { recorder?.note(L("Reconnect", "重新連線")) }
         view.resetRecent()
         view.keepsRecent = forward != nil || host.kind == .aws
         state = .starting
@@ -156,9 +156,9 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                     ? Bundle.main.url(forAuxiliaryExecutable: Launch.helper)?.path
                     : ShellEnvironment.find(launch.program, in: env)
                 guard let path = found else {
-                    if launch.program == "c3270" { throw LaunchError("大型主機連線需要 c3270。請先在終端機執行 brew install x3270。") }
+                    if launch.program == "c3270" { throw LaunchError(L("Mainframe connections need c3270. Run brew install x3270 in a terminal first.", "大型主機連線需要 c3270。請先在終端機執行 brew install x3270。")) }
                     if launch.program == "aws" { throw LaunchError(AWS.missing) }
-                    throw LaunchError("找不到 \(launch.program),請確認終端機裡可以執行它。")
+                    throw LaunchError(L("Could not find \(launch.program). Check that it runs in a terminal.", "找不到 \(launch.program),請確認終端機裡可以執行它。"))
                 }
                 let secrets = try self.secretEnvironment(launch, env)
                 self.runLoginScript()
@@ -251,7 +251,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             guard forward.autoReconnect, !self.closed,
                   let delay = self.reconnect.nextDelay(exitCode: exitCode, output: self.view.recentText,
                                                             cleanExitIsDrop: self.host.kind == .aws) else { return }
-            self.state = .waiting("已斷線,\(Int(delay)) 秒後重連")
+            self.state = .waiting(L("Disconnected, reconnecting in \(Int(delay)) s", "已斷線,\(Int(delay)) 秒後重連"))
             let work = DispatchWorkItem { [weak self] in self?.start() }
             self.retry = work
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -284,10 +284,10 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         guard !closed else { return }
         let status = exitCode ?? 0
         let signal = status & 0x7f
-        if signal != 0 { end("程序被訊號 \(signal) 中斷", exitCode: 128 + signal) }
+        if signal != 0 { end(L("Interrupted by signal \(signal)", "程序被訊號 \(signal) 中斷"), exitCode: 128 + signal) }
         else {
             let code = (status >> 8) & 0xff
-            end(code == 0 ? "連線已結束" : "連線已中斷(結束代碼 \(code))", exitCode: code)
+            end(code == 0 ? L("Connection ended", "連線已結束") : L("Connection lost (exit code \(code))", "連線已中斷(結束代碼 \(code))"), exitCode: code)
         }
     }
 }
@@ -311,7 +311,7 @@ extension Session: ScriptTerminal {
             guard self.scriptName != nil, let window = self.view.window ?? NSApp.boltWindow else {
                 done.signal(); return
             }
-            self.question = askSheet(message, info: "腳本「\(self.scriptName ?? "")」· \(self.host.displayName)", field: (secret, initial), ok: "好", on: window) {
+            self.question = askSheet(message, info: L("Script “\(self.scriptName ?? "")” · \(self.host.displayName)", "腳本「\(self.scriptName ?? "")」· \(self.host.displayName)"), field: (secret, initial), ok: L("OK", "好"), on: window) {
                 answer = $0
                 self.question = nil
                 done.signal()

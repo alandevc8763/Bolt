@@ -18,10 +18,10 @@ struct GCloudImport: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("從 Google Cloud 匯入").font(.headline)
+                Text(L("Import from Google Cloud", "從 Google Cloud 匯入")).font(.headline)
                 HStack {
-                    Picker("專案", selection: $project) { ForEach(projects, id: \.self) { Text($0).tag($0) } }
-                    TextField("篩選 VM", text: $filter).textFieldStyle(.roundedBorder).frame(width: 170)
+                    Picker(L("Project", "專案"), selection: $project) { ForEach(projects, id: \.self) { Text($0).tag($0) } }
+                    TextField(L("Filter VMs", "篩選 VM"), text: $filter).textFieldStyle(.roundedBorder).frame(width: 170)
                 }
             }.padding(16)
             Divider()
@@ -29,9 +29,9 @@ struct GCloudImport: View {
                 if let error {
                     ScrollView { Text(error).textSelection(.enabled).padding() }
                 } else if loading {
-                    ProgressView("正在讀取…")
+                    ProgressView(L("Loading…", "正在讀取…"))
                 } else if vms.isEmpty {
-                    Text("這個專案沒有 VM").foregroundStyle(.secondary)
+                    Text(L("This project has no VMs", "這個專案沒有 VM")).foregroundStyle(.secondary)
                 } else {
                     List(shown, selection: $selected) { vm in
                         HStack {
@@ -45,10 +45,10 @@ struct GCloudImport: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack {
-                Button("全選") { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
+                Button(L("Select All", "全選")) { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("匯入 \(selected.count) 台") {
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Import \(selected.count)", "匯入 \(selected.count) 台")) {
                     state.add(vms.filter { selected.contains($0.id) }.map { GCloud.host(for: $0, project: project) })
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(selected.isEmpty)

@@ -89,14 +89,14 @@ final class ScriptRunner {
 
     private func check() throws {
         lock.lock(); defer { lock.unlock() }
-        if stopped { throw LaunchError("腳本已停止") }
-        if disconnected { throw LaunchError("連線已結束") }
+        if stopped { throw LaunchError(L("The script was stopped", "腳本已停止")) }
+        if disconnected { throw LaunchError(L("Connection ended", "連線已結束")) }
     }
 
     /// nil comes from a cancelled prompt, and must never reach a password field as text.
     func send(_ text: String?) throws {
         try check()
-        guard let text else { throw LaunchError("已取消,沒有送出任何文字") }
+        guard let text else { throw LaunchError(L("Cancelled, nothing was sent", "已取消,沒有送出任何文字")) }
         terminal?.scriptSend(text)
     }
 
@@ -127,7 +127,7 @@ final class ScriptRunner {
     }
 
     static func literal(_ text: String) throws -> ScriptPattern {
-        guard !text.isEmpty else { throw LaunchError("不能等待空字串") }
+        guard !text.isEmpty else { throw LaunchError(L("Cannot wait for empty text", "不能等待空字串")) }
         return { output in
             let r = output.range(of: text, options: .literal)
             return r.location == NSNotFound ? nil : (r, [text])
@@ -135,7 +135,7 @@ final class ScriptRunner {
     }
 
     static func regex(_ pattern: String) throws -> ScriptPattern {
-        guard let re = try? NSRegularExpression(pattern: pattern) else { throw LaunchError("正規表示式有誤:\(pattern)") }
+        guard let re = try? NSRegularExpression(pattern: pattern) else { throw LaunchError(L("Invalid regular expression: \(pattern)", "正規表示式有誤:\(pattern)")) }
         return { output in
             guard let m = re.firstMatch(in: output as String, range: NSRange(location: 0, length: output.length)) else { return nil }
             return (m.range, (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? nil : output.substring(with: m.range(at: $0)) })
@@ -144,11 +144,11 @@ final class ScriptRunner {
 
     /// Waits for the earliest match and consumes output through it; nil means timeout.
     func wait(_ patterns: [ScriptPattern], _ timeout: TimeInterval) throws -> ScriptMatch? {
-        guard !patterns.isEmpty else { throw LaunchError("沒有指定要等待的內容") }
+        guard !patterns.isEmpty else { throw LaunchError(L("Nothing to wait for was given", "沒有指定要等待的內容")) }
         let deadline = Date().addingTimeInterval(timeout)
         lock.lock()
         while true {
-            if stopped { lock.unlock(); throw LaunchError("腳本已停止") }
+            if stopped { lock.unlock(); throw LaunchError(L("The script was stopped", "腳本已停止")) }
             let text = output
             lock.unlock() // patterns may run JavaScript, so not under the lock
 
@@ -166,7 +166,7 @@ final class ScriptRunner {
                 return ScriptMatch(index: best.index, before: text.substring(to: best.range.location), groups: best.groups)
             }
             if output.length != text.length { continue }
-            if disconnected { lock.unlock(); throw LaunchError("連線已結束") }
+            if disconnected { lock.unlock(); throw LaunchError(L("Connection ended", "連線已結束")) }
             if !lock.wait(until: deadline), Date() >= deadline { lock.unlock(); return nil }
         }
     }

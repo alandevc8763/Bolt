@@ -76,7 +76,7 @@ func pump(_ fd: Int32, closed: String, typed: ([UInt8]) -> [UInt8], received: ([
                 outgoing += r.send
             } else if n == 0 {
                 restoreTerminal(); print("\r\n\(closed)"); exit(0)
-            } else if errno != EAGAIN && errno != EINTR { fail("連線中斷:\(errorText())") }
+            } else if errno != EAGAIN && errno != EINTR { fail(L("Connection lost: \(errorText())", "連線中斷:\(errorText())")) }
         }
         if fds[1].revents & Int16(POLLIN | POLLHUP) != 0 {
             let n = read(STDIN_FILENO, &buffer, buffer.count)
@@ -85,7 +85,7 @@ func pump(_ fd: Int32, closed: String, typed: ([UInt8]) -> [UInt8], received: ([
         if !outgoing.isEmpty {
             let n = outgoing.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
             if n > 0 { outgoing.removeFirst(n) }
-            else if n < 0 && errno != EAGAIN && errno != EINTR { fail("連線中斷:\(errorText())") }
+            else if n < 0 && errno != EAGAIN && errno != EINTR { fail(L("Connection lost: \(errorText())", "連線中斷:\(errorText())")) }
         }
     }
 }
@@ -97,9 +97,9 @@ func connectTCP(_ host: String, _ port: String) -> Int32 {
     hints.ai_socktype = SOCK_STREAM
     var list: UnsafeMutablePointer<addrinfo>?
     let code = getaddrinfo(host, port, &hints, &list)
-    guard code == 0 else { fail("找不到主機 \(host):\(String(cString: gai_strerror(code)))") }
+    guard code == 0 else { fail(L("Could not find host \(host): \(String(cString: gai_strerror(code)))", "找不到主機 \(host):\(String(cString: gai_strerror(code)))")) }
     defer { freeaddrinfo(list) }
-    var lastError = "無法連線", next = list
+    var lastError = L("Could not connect", "無法連線"), next = list
     while let info = next?.pointee {
         next = info.ai_next
         let fd = socket(info.ai_family, info.ai_socktype, info.ai_protocol)
@@ -114,15 +114,15 @@ func connectTCP(_ host: String, _ port: String) -> Int32 {
             var problem: Int32 = 0, size = socklen_t(4)
             getsockopt(fd, SOL_SOCKET, SO_ERROR, &problem, &size)
             if ready > 0 && problem == 0 { return fd }
-            lastError = ready == 0 ? "連線逾時" : String(cString: strerror(problem))
+            lastError = ready == 0 ? L("Connection timed out", "連線逾時") : String(cString: strerror(problem))
         } else { lastError = errorText() }
         close(fd)
     }
-    fail("無法連到 \(host):\(port):\(lastError)")
+    fail(L("Could not connect to \(host):\(port): \(lastError)", "無法連到 \(host):\(port):\(lastError)"))
 }
 
 func telnet(_ host: String, _ port: String) -> Never {
-    print("正在連線到 \(host):\(port) …"); fflush(stdout)
+    print(L("Connecting to \(host):\(port) …", "正在連線到 \(host):\(port) …")); fflush(stdout)
     let fd = connectTCP(host, port)
     var on: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, 4)
@@ -131,7 +131,7 @@ func telnet(_ host: String, _ port: String) -> Never {
     var codec = TelnetCodec(columns: size.columns, rows: size.rows)
     var characterMode = false
     setRaw(false)
-    pump(fd, closed: "遠端已關閉連線。", typed: { codec.encode($0) }, received: { bytes in
+    pump(fd, closed: L("Connection closed by the remote host.", "遠端已關閉連線。"), typed: { codec.encode($0) }, received: { bytes in
         let r = codec.receive(bytes)
         if codec.characterMode != characterMode { characterMode.toggle(); setRaw(characterMode) }
         return (r.output, r.reply)
@@ -146,11 +146,11 @@ func telnet(_ host: String, _ port: String) -> Never {
 func serial(_ device: String, _ s: SerialSettings) -> Never {
     let fd = open(device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC)
     guard fd >= 0 else {
-        fail(errno == EBUSY ? "\(device) 正被其他程式使用。" : errno == ENOENT ? "找不到 \(device),請確認裝置已接上。" : "無法開啟 \(device):\(errorText())")
+        fail(errno == EBUSY ? L("\(device) is in use by another program.", "\(device) 正被其他程式使用。") : errno == ENOENT ? L("Could not find \(device). Check that the device is connected.", "找不到 \(device),請確認裝置已接上。") : L("Could not open \(device): \(errorText())", "無法開啟 \(device):\(errorText())"))
     }
-    guard ioctl(fd, TIOCEXCL) == 0 else { fail("無法獨占 \(device):\(errorText())") }
+    guard ioctl(fd, TIOCEXCL) == 0 else { fail(L("Could not get exclusive access to \(device): \(errorText())", "無法獨占 \(device):\(errorText())")) }
     var t = termios()
-    guard tcgetattr(fd, &t) == 0 else { fail("\(device) 不是序列埠:\(errorText())") }
+    guard tcgetattr(fd, &t) == 0 else { fail(L("\(device) is not a serial port: \(errorText())", "\(device) 不是序列埠:\(errorText())")) }
     cfmakeraw(&t)
     t.c_cflag &= ~tcflag_t(CSIZE | CSTOPB | PARENB | PARODD | CCTS_OFLOW | CRTS_IFLOW)
     t.c_cflag |= tcflag_t(CREAD | CLOCAL)
@@ -162,16 +162,16 @@ func serial(_ device: String, _ s: SerialSettings) -> Never {
     if s.flow == .software { t.c_iflag |= tcflag_t(IXON | IXOFF) }
     let standard = [50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400].contains(s.baud)
     cfsetspeed(&t, speed_t(standard ? s.baud : 9600))
-    guard tcsetattr(fd, TCSANOW, &t) == 0 else { fail("無法設定 \(device):\(errorText())") }
+    guard tcsetattr(fd, TCSANOW, &t) == 0 else { fail(L("Could not configure \(device): \(errorText())", "無法設定 \(device):\(errorText())")) }
     if !standard {
         var speed = speed_t(s.baud)
         let IOSSIOSPEED: UInt = 0x8008_5402 // _IOW('T', 2, speed_t), from IOKit/serial/ioss.h
-        guard ioctl(fd, IOSSIOSPEED, &speed) == 0 else { fail("這個裝置不支援鮑率 \(s.baud):\(errorText())") }
+        guard ioctl(fd, IOSSIOSPEED, &speed) == 0 else { fail(L("This device does not support \(s.baud) baud: \(errorText())", "這個裝置不支援鮑率 \(s.baud):\(errorText())")) }
     }
-    print("已開啟 \(device)(\(s.summary)),按 Enter 喚醒設備。\r"); fflush(stdout)
+    print(L("Opened \(device) (\(s.summary)). Press Enter to wake the device.\r", "已開啟 \(device)(\(s.summary)),按 Enter 喚醒設備。\r")); fflush(stdout)
     setRaw(true)
     let enter: [UInt8] = s.enter == .cr ? [13] : s.enter == .lf ? [10] : [13, 10]
-    pump(fd, closed: "裝置已移除。", typed: { bytes in
+    pump(fd, closed: L("The device was removed.", "裝置已移除。"), typed: { bytes in
         if s.localEcho { writeAll(STDOUT_FILENO, bytes.flatMap { $0 == 13 ? [13, 10] : [$0] }) }
         return bytes.flatMap { $0 == 13 ? enter : [$0] }
     }, received: { ($0, []) }, tick: { [] }, sendBreak: { tcsendbreak(fd, 0); return [] })
@@ -224,7 +224,7 @@ func askpass(_ path: String, _ prompt: String) -> Never {
 
 func script(_ args: [String]) -> Never {
     func quit(_ message: String) -> Never { FileHandle.standardError.write(Data("bolt:\(message)\n".utf8)); exit(1) }
-    let usage = "用法:bolt send|send-line|send-break|sleep|wait-for|read-until|expect|ask|ask-password|screen|log …"
+    let usage = L("usage: bolt send|send-line|send-break|sleep|wait-for|read-until|expect|ask|ask-password|screen|log …", "用法:bolt send|send-line|send-break|sleep|wait-for|read-until|expect|ask|ask-password|screen|log …")
     guard let command = args.first else { quit(usage) }
     var rest = Array(args.dropFirst())
     let text = rest.joined(separator: " ")
@@ -235,10 +235,10 @@ func script(_ args: [String]) -> Never {
     case "send-break": op = "sendBreak"
     case "screen": break
     case "sleep":
-        guard rest.count == 1, let s = Double(rest[0]) else { quit("sleep 需要秒數") }
+        guard rest.count == 1, let s = Double(rest[0]) else { quit(L("sleep needs a number of seconds", "sleep 需要秒數")) }
         fields["timeout"] = s
     case "ask", "ask-password":
-        guard let message = rest.first else { quit("\(command) 需要問題") }
+        guard let message = rest.first else { quit(L("\(command) needs a question", "\(command) 需要問題")) }
         op = command == "ask" ? "ask" : "askPassword"
         fields = ["text": message, "initial": rest.count > 1 ? rest[1] : ""]
     case "wait-for", "read-until", "expect":
@@ -249,17 +249,17 @@ func script(_ args: [String]) -> Never {
             if option == "--" { break }
             if option == "-r" || option == "--regex" { regex = true; continue }
             guard option == "-t" || option == "--timeout", let value = rest.first, let s = Double(value) else {
-                quit("無效的選項 \(option)。樣式以「-」開頭時,請在前面加 --")
+                quit(L("Invalid option \(option). Put -- before a pattern that starts with -", "無效的選項 \(option)。樣式以「-」開頭時,請在前面加 --"))
             }
             timeout = s; rest.removeFirst()
         }
-        guard command == "expect" ? !rest.isEmpty : rest.count == 1 else { quit("\(command) 需要樣式(含空白時請加引號)") }
+        guard command == "expect" ? !rest.isEmpty : rest.count == 1 else { quit(L("\(command) needs a pattern (quote it if it contains spaces)", "\(command) 需要樣式(含空白時請加引號)")) }
         fields = ["patterns": rest.map { [regex ? "regex" : "text": $0] }, "timeout": timeout]
-    default: quit("不認識 \(command)。\(usage)")
+    default: quit(L("Unknown command \(command). \(usage)", "不認識 \(command)。\(usage)"))
     }
 
-    guard let path = ProcessInfo.processInfo.environment["BOLT_SOCKET"] else { quit("只能在 Bolt 的腳本裡使用") }
-    guard let object = ask(path, ["op": op, "args": fields, "fatal": true]) else { quit("腳本已停止") }
+    guard let path = ProcessInfo.processInfo.environment["BOLT_SOCKET"] else { quit(L("This only works inside a Bolt script", "只能在 Bolt 的腳本裡使用")) }
+    guard let object = ask(path, ["op": op, "args": fields, "fatal": true]) else { quit(L("The script was stopped", "腳本已停止")) }
     if let error = object["error"] as? String { quit(error) }
     let hit = object["value"] as? [String: Any]
     switch command {
@@ -283,6 +283,6 @@ do {
     case "telnet" where (2...3).contains(args.count): telnet(args[1], args.count > 2 ? args[2] : "23")
     case "serial" where args.count >= 2: serial(args[1], try SerialSettings(arguments: Array(args.dropFirst(2))))
     case "script": script(Array(args.dropFirst()))
-    default: fail("用法:bolt-connect telnet 主機 [連接埠]|serial 裝置 [--baud=9600 …]")
+    default: fail(L("usage: bolt-connect telnet HOST [PORT] | serial DEVICE [--baud=9600 …]", "用法:bolt-connect telnet 主機 [連接埠]|serial 裝置 [--baud=9600 …]"))
     }
 } catch { fail(error.localizedDescription) }

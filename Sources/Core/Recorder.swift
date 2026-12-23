@@ -52,7 +52,7 @@ final class Recorder {
         }
         url = file
         handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        note("開始記錄 \(name)(\(format("yyyy-MM-dd HH:mm:ss").string(from: now)))")
+        note(L("Recording started \(name) (\(format("yyyy-MM-dd HH:mm:ss").string(from: now)))", "開始記錄 \(name)(\(format("yyyy-MM-dd HH:mm:ss").string(from: now)))"))
     }
 
     func append(_ bytes: [UInt8]) {
@@ -65,7 +65,7 @@ final class Recorder {
 
     /// Blocks until everything is on disk.
     func finish() {
-        note("停止記錄")
+        note(L("Stop Recording", "停止記錄"))
         queue.sync { try? handle.close(); failed = true }
     }
 

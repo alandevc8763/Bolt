@@ -7,7 +7,7 @@ struct KnownHost: Identifiable, Equatable {
     var file: String, hosts: String, marker: String, keys: [Key]
     var id: String { file + "\n" + marker + "\n" + hosts }
     var isHashed: Bool { hosts.hasPrefix("|1|") }
-    var title: String { isHashed ? "(已雜湊的主機名稱)" : hosts.replacingOccurrences(of: ",", with: ", ") }
+    var title: String { isHashed ? L("(hashed host name)", "(已雜湊的主機名稱)") : hosts.replacingOccurrences(of: ",", with: ", ") }
 
     func matches(_ q: String) -> Bool {
         if isHashed { return Self.hash(hosts, matches: q) }
@@ -47,7 +47,7 @@ struct KnownHost: Identifiable, Equatable {
         for (file, group) in Dictionary(grouping: entries, by: \.file) {
             let real = (file as NSString).resolvingSymlinksInPath
             let old = try Data(contentsOf: URL(fileURLWithPath: real))
-            guard let text = String(data: old, encoding: .utf8) else { throw LaunchError("無法讀取 \(file)") }
+            guard let text = String(data: old, encoding: .utf8) else { throw LaunchError(L("Could not read \(file)", "無法讀取 \(file)")) }
             let gone = Set(group.flatMap(\.keys).map(\.line))
             let mode = (try FileManager.default.attributesOfItem(atPath: real)[.posixPermissions] as? Int) ?? 0o600
             for (path, data) in [(real + ".bolt-backup", old), (real, Data(text.components(separatedBy: "\n").filter { !gone.contains($0) }.joined(separator: "\n").utf8))] {

@@ -24,7 +24,7 @@ enum PortCheck {
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
             if info.ai_family == AF_INET6 { setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, socklen_t(MemoryLayout<Int32>.size)) }
             if Darwin.bind(fd, info.ai_addr, info.ai_addrlen) != 0, errno == EADDRINUSE {
-                return "連接埠 \(port) 已被其他程式占用,請換一個。"
+                return L("Port \(port) is in use by another program. Choose another.", "連接埠 \(port) 已被其他程式占用,請換一個。")
             }
         }
         return nil

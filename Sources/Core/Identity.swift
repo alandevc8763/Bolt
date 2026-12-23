@@ -9,7 +9,7 @@ struct Identity: Codable, Identifiable, Equatable {
     var keyFile = ""
     var hasPassword = false
 
-    var displayName: String { name.trimmed.isEmpty ? (user.isEmpty ? "未命名" : user) : name }
+    var displayName: String { name.trimmed.isEmpty ? (user.isEmpty ? L("Untitled", "未命名") : user) : name }
     var secretName: String { "identity:" + id.uuidString }
 
     /// The current identities, kept by AppState, so that every connection uses their latest version.
@@ -20,7 +20,7 @@ extension Host {
     /// Fields filled in on the host itself win over its identity.
     func withIdentity() throws -> Host {
         guard kind == .ssh, let identity else { return self }
-        guard let i = Identity.all[identity] else { throw LaunchError("這台主機使用的身分已被刪除,請重新選擇") }
+        guard let i = Identity.all[identity] else { throw LaunchError(L("The identity this host uses was deleted. Choose another.", "這台主機使用的身分已被刪除,請重新選擇")) }
         var h = self
         if h.user.trimmed.isEmpty { h.user = i.user }
         if h.identityFile.trimmed.isEmpty { h.identityFile = i.keyFile }
@@ -70,7 +70,7 @@ enum SecretStore {
     }
 
     private static func failure(_ status: OSStatus) -> LaunchError {
-        LaunchError("鑰匙圈:" + ((SecCopyErrorMessageString(status, nil) as String?) ?? "錯誤 \(status)"))
+        LaunchError(L("Keychain: ", "鑰匙圈:") + ((SecCopyErrorMessageString(status, nil) as String?) ?? L("error \(status)", "錯誤 \(status)")))
     }
 }
 

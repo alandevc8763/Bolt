@@ -26,13 +26,17 @@ _lock = _threading.Lock()
 _channel = None
 
 
+def _text(english, chinese):
+    return chinese if _os.environ.get("BOLT_LANG", "").startswith("zh") else english
+
+
 def _call(op, **args):
     global _channel
     with _lock:
         if _channel is None:
             path = _os.environ.get("BOLT_SOCKET")
             if not path:
-                raise BoltError("只能在 Bolt 的腳本裡使用")
+                raise BoltError(_text("This only works inside a Bolt script", "只能在 Bolt 的腳本裡使用"))
             s = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
             s.connect(path)
             _channel = s.makefile("rwb")
@@ -40,7 +44,7 @@ def _call(op, **args):
         _channel.flush()
         line = _channel.readline()
     if not line:
-        raise BoltError("腳本已停止")
+        raise BoltError(_text("The script was stopped", "腳本已停止"))
     reply = _json.loads(line)
     if "error" in reply:
         raise BoltError(reply["error"])
@@ -54,7 +58,7 @@ def _pattern(p):
         flags = "".join(c for f, c in ((_re.I, "i"), (_re.M, "m"), (_re.S, "s"), (_re.X, "x")) if p.flags & f)
         source = p.pattern.replace("(?P<", "(?<")
         return {"regex": "(?%s)%s" % (flags, source) if flags else source}
-    raise TypeError("請傳入文字或 re.compile() 的結果")
+    raise TypeError(_text("Pass text or the result of re.compile()", "請傳入文字或 re.compile() 的結果"))
 
 
 def send(text):

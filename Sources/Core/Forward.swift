@@ -11,16 +11,16 @@ enum ForwardKind: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .local: return "本機 → 遠端"
-        case .remote: return "遠端 → 本機"
-        case .dynamic: return "SOCKS 代理"
+        case .local: return L("Local → Remote", "本機 → 遠端")
+        case .remote: return L("Remote → Local", "遠端 → 本機")
+        case .dynamic: return L("SOCKS Proxy", "SOCKS 代理")
         }
     }
     var explanation: String {
         switch self {
-        case .local: return "連到這台電腦的連接埠,會從遠端主機連往目標。"
-        case .remote: return "連到遠端主機的連接埠,會從這台電腦連往目標。"
-        case .dynamic: return "在這台電腦開一個 SOCKS5 代理,流量從遠端主機出去。"
+        case .local: return L("Connections to the port on this Mac go to the target from the remote host.", "連到這台電腦的連接埠,會從遠端主機連往目標。")
+        case .remote: return L("Connections to the port on the remote host go to the target from this Mac.", "連到遠端主機的連接埠,會從這台電腦連往目標。")
+        case .dynamic: return L("Opens a SOCKS5 proxy on this Mac. Traffic leaves from the remote host.", "在這台電腦開一個 SOCKS5 代理,流量從遠端主機出去。")
         }
     }
 }
@@ -62,7 +62,7 @@ struct Forward: Codable, Identifiable, Equatable {
         let listen = (bindAddress.trimmed.isEmpty ? "" : bindAddress.trimmed + ":") + listenPort
         switch kind {
         case .local: return "\(listen) → \(targetHost):\(targetPort)"
-        case .remote: return "遠端 \(listen) → \(targetHost):\(targetPort)"
+        case .remote: return L("Remote \(listen) → \(targetHost):\(targetPort)", "遠端 \(listen) → \(targetHost):\(targetPort)")
         case .dynamic: return "SOCKS \(listen)"
         }
     }
@@ -71,10 +71,10 @@ struct Forward: Codable, Identifiable, Equatable {
     var isExposed: Bool { !["", "localhost", "127.0.0.1", "::1"].contains(bindAddress.trimmed) }
 
     func sshArguments() throws -> [String] {
-        var spec = try Self.port(listenPort, "監聽連接埠")
-        if !bindAddress.trimmed.isEmpty { spec = try Self.address(bindAddress, "監聽位址") + ":" + spec }
+        var spec = try Self.port(listenPort, L("listen port", "監聽連接埠"))
+        if !bindAddress.trimmed.isEmpty { spec = try Self.address(bindAddress, L("Listen Address", "監聽位址")) + ":" + spec }
         if kind != .dynamic {
-            spec += ":" + (try Self.address(targetHost, "目標主機")) + ":" + (try Self.port(targetPort, "目標連接埠"))
+            spec += ":" + (try Self.address(targetHost, L("target host", "目標主機"))) + ":" + (try Self.port(targetPort, L("target port", "目標連接埠")))
         }
         let flag = kind == .local ? "-L" : kind == .remote ? "-R" : "-D"
         return ["-N", "-T", flag, spec,
@@ -86,14 +86,14 @@ struct Forward: Codable, Identifiable, Equatable {
     }
 
     static func port(_ s: String, _ what: String) throws -> String {
-        guard let n = Int(s.trimmed), (1...65535).contains(n) else { throw LaunchError("\(what)必須是 1–65535") }
+        guard let n = Int(s.trimmed), (1...65535).contains(n) else { throw LaunchError(L("The \(what) must be 1–65535", "\(what)必須是 1–65535")) }
         return String(n)
     }
 
     private static func address(_ s: String, _ what: String) throws -> String {
         let a = s.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        guard !a.isEmpty else { throw LaunchError("請輸入\(what)") }
-        guard !a.contains(where: { $0.isWhitespace || $0 == "/" }) else { throw LaunchError("\(what)的格式不正確") }
+        guard !a.isEmpty else { throw LaunchError(L("Enter the \(what)", "請輸入\(what)")) }
+        guard !a.contains(where: { $0.isWhitespace || $0 == "/" }) else { throw LaunchError(L("Invalid \(what)", "\(what)的格式不正確")) }
         return a.contains(":") ? "[\(a)]" : a
     }
 }

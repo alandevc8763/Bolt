@@ -34,7 +34,7 @@ enum CommandLineTool {
         g.wait(); p.waitUntilExit()
         guard p.terminationStatus == 0 else {
             let text = String(decoding: errData, as: UTF8.self).trimmed
-            throw LaunchError(text.isEmpty ? "\((program as NSString).lastPathComponent) 執行失敗(\(p.terminationStatus))" : text)
+            throw LaunchError(text.isEmpty ? L("\((program as NSString).lastPathComponent) failed (\(p.terminationStatus))", "\((program as NSString).lastPathComponent) 執行失敗(\(p.terminationStatus))") : text)
         }
         return data
     }

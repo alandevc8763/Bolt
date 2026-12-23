@@ -12,7 +12,7 @@ final class TransferProgress {
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
     func update(_ change: (inout Snapshot) -> Void) { lock.lock(); change(&value); lock.unlock() }
     func check() throws { if isCancelled { throw CancellationError() } }
-    func fail(_ name: String, _ error: Error) { update { $0.failures.append("\(name):\(error.localizedDescription)") } }
+    func fail(_ name: String, _ error: Error) { update { $0.failures.append("\(name)\(L(": ", ":"))\(error.localizedDescription)") } }
 }
 
 /// Copies files and folders. One failed file does not stop the others.
@@ -56,7 +56,7 @@ struct SFTPTransfer {
             let name = label + "/" + e.name
             if e.attributes.isDirectory {
                 // A link to a folder can point back up and never end.
-                guard !e.isLink else { progress.fail(name, LaunchError("略過連到資料夾的捷徑")); continue }
+                guard !e.isLink else { progress.fail(name, LaunchError(L("skipped, link to a folder", "略過連到資料夾的捷徑"))); continue }
                 do { try plan(e.path, into: Self.makeFolder(e.name, in: folder), label: name, &jobs) }
                 catch let error as SFTPError where !error.has(.disconnected) { progress.fail(name, error) }
             } else { add(e, into: folder, label: name, &jobs) { _ in } }
@@ -65,7 +65,7 @@ struct SFTPTransfer {
 
     private func add(_ e: RemoteEntry, into folder: URL, label: String, _ jobs: inout [Job], done: @escaping (URL) -> Void) {
         // Opening a named pipe or device could block the server for good.
-        guard e.attributes.isRegular else { progress.fail(label, LaunchError(e.attributes.isSymlink ? "捷徑指向的檔案不存在" : "不是一般檔案,已略過")); return }
+        guard e.attributes.isRegular else { progress.fail(label, LaunchError(e.attributes.isSymlink ? L("the link points to a missing file", "捷徑指向的檔案不存在") : L("skipped, not a regular file", "不是一般檔案,已略過"))); return }
         jobs.append(Job(name: label, size: e.attributes.size ?? 0) { done(try self.download(e, into: folder)) })
     }
 
@@ -74,7 +74,7 @@ struct SFTPTransfer {
         defer { _ = client.send(.close) { $0.string(handle) } }
         let part = folder.appendingPathComponent(Self.temporaryName())
         let fd = Darwin.open(part.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t((e.attributes.mode ?? 0o644) & 0o777 | 0o600))
-        guard fd >= 0 else { throw Self.posix("無法寫入 \(folder.path)") }
+        guard fd >= 0 else { throw Self.posix(L("Could not write to \(folder.path)", "無法寫入 \(folder.path)")) }
         defer { Darwin.close(fd); unlink(part.path) } // already renamed when it succeeded
 
         func request(_ offset: UInt64, _ length: Int) -> SFTPClient.Reply {
@@ -92,7 +92,7 @@ struct SFTPTransfer {
             var missing = SFTPClient.chunk
             while missing > 0 {
                 guard let d = try client.data(reply), !d.isEmpty else { ended = true; break }
-                guard d.count <= missing else { throw SFTPError.disconnected("伺服器的回應格式不正確") }
+                guard d.count <= missing else { throw SFTPError.disconnected(L("The server sent an invalid reply", "伺服器的回應格式不正確")) }
                 // Later replies are ignored once the end is reached.
                 if !ended || offset < next { try Self.writeAll(fd, d, at: offset) }
                 progress.update { $0.bytes += UInt64(d.count) }
@@ -121,19 +121,19 @@ struct SFTPTransfer {
         let target = directory.appending(Self.remoteName(url))
         do {
             var link = Darwin.stat(), info = Darwin.stat()
-            guard lstat(url.path, &link) == 0, fstatat(AT_FDCWD, url.path, &info, 0) == 0 else { throw Self.posix("無法讀取") }
+            guard lstat(url.path, &link) == 0, fstatat(AT_FDCWD, url.path, &info, 0) == 0 else { throw Self.posix(L("Could not read", "無法讀取")) }
             switch info.st_mode & S_IFMT {
             case S_IFREG:
                 jobs.append(Job(name: label, size: UInt64(info.st_size)) { try self.upload(url, to: target, mode: UInt32(info.st_mode) & 0o777, replace: replace) })
             case S_IFDIR:
-                if link.st_mode & S_IFMT == S_IFLNK { throw LaunchError("略過連到資料夾的捷徑") }
+                if link.st_mode & S_IFMT == S_IFLNK { throw LaunchError(L("skipped, link to a folder", "略過連到資料夾的捷徑")) }
                 do { try client.mkdir(target) } catch let e as SFTPError where !e.has(.disconnected) {
                     guard replace, (try? client.stat(target))?.isDirectory == true else { throw e }
                 }
                 for child in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
                     try plan(child, to: target, label: label + "/" + child.lastPathComponent, replace: replace, &jobs)
                 }
-            default: throw LaunchError("不是一般檔案,已略過")
+            default: throw LaunchError(L("skipped, not a regular file", "不是一般檔案,已略過"))
             }
         } catch let e as SFTPError where e.has(.disconnected) { throw e }
         catch is CancellationError { throw CancellationError() }
@@ -144,13 +144,13 @@ struct SFTPTransfer {
     /// interrupted upload leaves the old file whole.
     private func upload(_ url: URL, to target: RemotePath, mode: UInt32, replace: Bool) throws {
         let fd = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
-        guard fd >= 0 else { throw Self.posix("無法讀取") }
+        guard fd >= 0 else { throw Self.posix(L("Could not read", "無法讀取")) }
         defer { Darwin.close(fd) }
 
         // Through a link, so the link itself survives.
         let old = replace ? try? client.stat(target) : nil
         let real = old == nil ? target : (try? client.realpath(target)) ?? target
-        if old?.isDirectory == true { throw LaunchError("遠端已有同名的資料夾") }
+        if old?.isDirectory == true { throw LaunchError(L("the server has a folder with this name", "遠端已有同名的資料夾")) }
         let part = real.parent.appending(Self.temporaryName())
         var handle: Data?
         if old == nil || client.extensions.contains(SFTPClient.posixRename) {
@@ -176,14 +176,14 @@ struct SFTPTransfer {
             } catch {
                 try? client.close(h)
                 try? client.remove(part)
-                if old == nil, (error as? SFTPError)?.has(.failure) == true, (try? client.stat(target)) != nil { throw LaunchError("遠端已有同名檔案,沒有覆蓋") }
+                if old == nil, (error as? SFTPError)?.has(.failure) == true, (try? client.stat(target)) != nil { throw LaunchError(L("a file with this name exists and was not overwritten", "遠端已有同名檔案,沒有覆蓋")) }
                 throw error
             }
         } else {
             let h = try client.open(real, [.write, .truncate])
             do { try copy(fd, to: h); try client.close(h) } catch {
                 try? client.close(h)
-                throw LaunchError("\(error is CancellationError ? "已取消" : error.localizedDescription)(遠端的檔案可能不完整)")
+                throw LaunchError(L("\(error is CancellationError ? "Cancelled" : error.localizedDescription) (the remote file may be incomplete)", "\(error is CancellationError ? "已取消" : error.localizedDescription)(遠端的檔案可能不完整)"))
             }
         }
     }
@@ -194,7 +194,7 @@ struct SFTPTransfer {
             try progress.check()
             while !ended, inFlight.count < Self.window {
                 let n = Darwin.read(fd, &buffer, buffer.count)
-                if n < 0 { if errno == EINTR { continue }; throw Self.posix("無法讀取") }
+                if n < 0 { if errno == EINTR { continue }; throw Self.posix(L("Could not read", "無法讀取")) }
                 if n == 0 { ended = true; break }
                 inFlight.append((n, client.send(.write) { $0.string(handle); $0.u64(offset); $0.string(Data(buffer[0..<n])) }))
                 offset += UInt64(n)
@@ -238,13 +238,13 @@ struct SFTPTransfer {
         if let fatal { throw fatal }
     }
 
-    private static func posix(_ what: String) -> LaunchError { LaunchError("\(what):\(String(cString: strerror(errno)))") }
+    private static func posix(_ what: String) -> LaunchError { LaunchError("\(what)\(L(": ", ":"))\(String(cString: strerror(errno)))") }
 
     private static func writeAll(_ fd: Int32, _ d: Data, at offset: UInt64) throws {
         var done = 0
         while done < d.count {
             let n = d.withUnsafeBytes { pwrite(fd, $0.baseAddress! + done, $0.count - done, off_t(offset) + off_t(done)) }
-            if n > 0 { done += n } else if errno != EINTR { throw posix("無法寫入") }
+            if n > 0 { done += n } else if errno != EINTR { throw posix(L("Could not write", "無法寫入")) }
         }
     }
 
@@ -258,9 +258,9 @@ struct SFTPTransfer {
         for n in candidates(name) {
             let url = folder.appendingPathComponent(n, isDirectory: true)
             if Darwin.mkdir(url.path, 0o755) == 0 { return url }
-            if errno != EEXIST { throw posix("無法建立資料夾") }
+            if errno != EEXIST { throw posix(L("Could not create the folder", "無法建立資料夾")) }
         }
-        throw LaunchError("無法建立資料夾 \(name)")
+        throw LaunchError(L("Could not create the folder \(name)", "無法建立資料夾 \(name)"))
     }
 
     private static func place(_ part: URL, as name: String, in folder: URL) throws -> URL {
@@ -271,8 +271,8 @@ struct SFTPTransfer {
                 if access(url.path, F_OK) == 0 { continue }
                 if rename(part.path, url.path) == 0 { return url }
             }
-            if errno != EEXIST { throw posix("無法存成 \(n)") }
+            if errno != EEXIST { throw posix(L("Could not save as \(n)", "無法存成 \(n)")) }
         }
-        throw LaunchError("無法存成 \(name)")
+        throw LaunchError(L("Could not save as \(name)", "無法存成 \(name)"))
     }
 }

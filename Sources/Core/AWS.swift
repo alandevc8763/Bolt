@@ -21,23 +21,23 @@ enum AWS {
     /// `aws ssm start-session` for a shell, a command, or a port forward.
     static func arguments(for host: Host, forward: Forward?) throws -> [String] {
         func value(_ s: String, _ what: String) throws -> String {
-            guard !s.trimmed.hasPrefix("-"), !s.trimmed.contains(where: \.isWhitespace) else { throw LaunchError("\(what)的格式不正確") }
+            guard !s.trimmed.hasPrefix("-"), !s.trimmed.contains(where: \.isWhitespace) else { throw LaunchError(L("Invalid \(what)", "\(what)的格式不正確")) }
             return s.trimmed
         }
-        let target = try value(host.address, "執行個體 ID")
-        guard !target.isEmpty else { throw LaunchError("請輸入執行個體 ID") }
+        let target = try value(host.address, L("Instance ID", "執行個體 ID"))
+        guard !target.isEmpty else { throw LaunchError(L("Enter an instance ID", "請輸入執行個體 ID")) }
         var args = ["ssm", "start-session", "--target", target]
-        let region = try value(host.region, "區域"), profile = host.profile.trimmed
+        let region = try value(host.region, L("Region", "區域")), profile = host.profile.trimmed
         if !region.isEmpty { args += ["--region", region] }
         if !profile.isEmpty {
-            guard !profile.hasPrefix("-") else { throw LaunchError("Profile 的格式不正確") }
+            guard !profile.hasPrefix("-") else { throw LaunchError(L("Invalid profile", "Profile 的格式不正確")) }
             args += ["--profile", profile]
         }
         let extra = try ShellWords.split(host.awsArgs)
         if let forward {
             // The user's own document would conflict with the forwarding one.
             guard !extra.contains(where: { $0.hasPrefix("--document-name") || $0.hasPrefix("--parameters") }) else {
-                throw LaunchError("這台主機的 aws 參數指定了 document,不能用來轉發")
+                throw LaunchError(L("This host's aws options set a document, so it cannot be used for forwarding", "這台主機的 aws 參數指定了 document,不能用來轉發"))
             }
             return args + extra + (try document(for: forward))
         }
@@ -47,15 +47,15 @@ enum AWS {
     }
 
     private static func document(for f: Forward) throws -> [String] {
-        guard f.kind == .local else { throw LaunchError("AWS SSM 只支援「本機 → 遠端」的轉發") }
-        guard !f.isExposed else { throw LaunchError("AWS SSM 的轉發只能在 localhost 監聽") }
-        var parameters = ["portNumber": [try Forward.port(f.targetPort, "目標連接埠")],
-                          "localPortNumber": [try Forward.port(f.listenPort, "監聽連接埠")]]
+        guard f.kind == .local else { throw LaunchError(L("AWS SSM only supports Local → Remote forwarding", "AWS SSM 只支援「本機 → 遠端」的轉發")) }
+        guard !f.isExposed else { throw LaunchError(L("AWS SSM forwards can only listen on localhost", "AWS SSM 的轉發只能在 localhost 監聽")) }
+        var parameters = ["portNumber": [try Forward.port(f.targetPort, L("target port", "目標連接埠"))],
+                          "localPortNumber": [try Forward.port(f.listenPort, L("listen port", "監聽連接埠"))]]
         let target = f.targetHost.trimmed
         if ["localhost", "127.0.0.1", "::1"].contains(target) {
             return ["--document-name", "AWS-StartPortForwardingSession", "--parameters", json(parameters)]
         }
-        guard !target.isEmpty, !target.contains(where: { $0.isWhitespace || $0 == "/" }) else { throw LaunchError("目標主機的格式不正確") }
+        guard !target.isEmpty, !target.contains(where: { $0.isWhitespace || $0 == "/" }) else { throw LaunchError(L("Invalid target host", "目標主機的格式不正確")) }
         parameters["host"] = [target]
         return ["--document-name", "AWS-StartPortForwardingSessionToRemoteHost", "--parameters", json(parameters)]
     }
@@ -93,19 +93,19 @@ enum AWS {
 
     // MARK: Errors
 
-    static let missing = "找不到 aws。請先安裝 AWS CLI,並確認終端機裡可以執行。"
+    static let missing = L("Could not find aws. Install the AWS CLI and check that it runs in a terminal.", "找不到 aws。請先安裝 AWS CLI,並確認終端機裡可以執行。")
 
     /// What to do about an error the CLI printed, when Bolt knows.
     static func hint(for output: String) -> String? {
         func has(_ s: String...) -> Bool { s.contains { output.localizedCaseInsensitiveContains($0) } }
-        if has("SessionManagerPlugin is not found") { return "找不到 Session Manager plugin。請先執行 brew install --cask session-manager-plugin。" }
+        if has("SessionManagerPlugin is not found") { return L("Could not find the Session Manager plugin. Run brew install --cask session-manager-plugin first.", "找不到 Session Manager plugin。請先執行 brew install --cask session-manager-plugin。") }
         if has("ExpiredToken", "security token included in the request is expired", "Token has expired", "session has expired", "aws sso login") {
-            return "AWS 憑證已過期。請重新取得憑證(MFA 或 aws sso login)後再連線。"
+            return L("The AWS credentials have expired. Renew them (MFA or aws sso login) and connect again.", "AWS 憑證已過期。請重新取得憑證(MFA 或 aws sso login)後再連線。")
         }
-        if has("EOF when reading a line") { return "這個 profile 需要輸入 MFA 驗證碼。請先用它開啟一個終端連線,再試一次。" }
-        if has("InvalidClientTokenId", "UnrecognizedClient", "Unable to locate credentials", "could not be found") { return "這個 profile 沒有可用的 AWS 憑證,請檢查 ~/.aws 的設定。" }
-        if has("TargetNotConnected") { return "這台執行個體沒有連上 Systems Manager。請確認它正在執行,並檢查區域和 profile。" }
-        if has("AccessDenied") { return "這個 profile 沒有權限執行這個操作。" }
+        if has("EOF when reading a line") { return L("This profile needs an MFA code. Open a terminal connection with it first, then try again.", "這個 profile 需要輸入 MFA 驗證碼。請先用它開啟一個終端連線,再試一次。") }
+        if has("InvalidClientTokenId", "UnrecognizedClient", "Unable to locate credentials", "could not be found") { return L("This profile has no usable AWS credentials. Check your settings in ~/.aws.", "這個 profile 沒有可用的 AWS 憑證,請檢查 ~/.aws 的設定。") }
+        if has("TargetNotConnected") { return L("This instance is not connected to Systems Manager. Check that it is running, and check the region and profile.", "這台執行個體沒有連上 Systems Manager。請確認它正在執行,並檢查區域和 profile。") }
+        if has("AccessDenied") { return L("This profile is not allowed to do this.", "這個 profile 沒有權限執行這個操作。") }
         return nil
     }
 

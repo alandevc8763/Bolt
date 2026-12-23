@@ -9,7 +9,7 @@ struct VaultView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(VaultSection.allCases) { NavItem(section: $0) }
                 Spacer()
-                SettingsLink { NavLabel(title: "設定", symbol: "gearshape") }.buttonStyle(.plain)
+                SettingsLink { NavLabel(title: L("Settings", "設定"), symbol: "gearshape") }.buttonStyle(.plain)
             }
             .padding(10).frame(width: 178).frame(maxHeight: .infinity)
             .background(.primary.opacity(0.05))
@@ -74,7 +74,7 @@ struct LayoutToggle: View {
     @AppStorage("vaultList") private var list = false
     var body: some View {
         Button { list.toggle() } label: { Image(systemName: list ? "square.grid.2x2" : "list.bullet") }
-            .buttonStyle(.borderless).help(list ? "以卡片顯示" : "以清單顯示").accessibilityLabel(list ? "以卡片顯示" : "以清單顯示")
+            .buttonStyle(.borderless).help(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示")).accessibilityLabel(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示"))
     }
 }
 
@@ -209,10 +209,10 @@ private struct GroupCard: View {
 
     var body: some View {
         let n = state.count(scope, in: path)
-        Card(title: GroupTree.name(path), detail: scope == .hosts ? "\(n) 台主機" : "\(n) 個片段",
+        Card(title: GroupTree.name(path), detail: scope == .hosts ? L("\(plural(n, "host"))", "\(n) 台主機") : L("\(plural(n, "snippet"))", "\(n) 個片段"),
              symbol: "square.grid.2x2.fill", color: UIColor(red: 0.05, green: 0.33, blue: 0.52), targeted: targeted) {
             Button { state.groupEdit = GroupEdit(scope: scope, action: .rename(path)) } label: { Image(systemName: "pencil") }
-                .help("重新命名").accessibilityLabel("重新命名")
+                .help(L("Rename", "重新命名")).accessibilityLabel(L("Rename", "重新命名"))
         }
         .onTapGesture { current = path; done() }
         .draggable(DragItems.encode(["g:" + path]))
@@ -220,16 +220,16 @@ private struct GroupCard: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .accessibilityAction { current = path }
         .contextMenu {
-            Button("開啟") { current = path; done() }
-            Button("新增子群組…") { state.groupEdit = GroupEdit(scope: scope, action: .create(parent: path, items: [])) }
-            Button("重新命名…") { state.groupEdit = GroupEdit(scope: scope, action: .rename(path)) }
+            Button(L("Open", "開啟")) { current = path; done() }
+            Button(L("New Subgroup…", "新增子群組…")) { state.groupEdit = GroupEdit(scope: scope, action: .create(parent: path, items: [])) }
+            Button(L("Rename…", "重新命名…")) { state.groupEdit = GroupEdit(scope: scope, action: .rename(path)) }
             MoveMenu(scope: scope, items: ["g:" + path], from: GroupTree.parent(path), done: done)
             Divider()
-            Button("刪除群組…", role: .destructive) { dissolving = true }
+            Button(L("Delete Group…", "刪除群組…"), role: .destructive) { dissolving = true }
         }
-        .confirmationDialog("刪除群組「\(GroupTree.name(path))」?", isPresented: $dissolving) {
-            Button("刪除群組", role: .destructive) { state.dissolve(path, scope: scope); done() }
-        } message: { Text("只會移除群組。裡面的\(scope == .hosts ? "主機" : "片段")和子群組會移到上一層。") }
+        .confirmationDialog(L("Delete the group “\(GroupTree.name(path))”?", "刪除群組「\(GroupTree.name(path))」?"), isPresented: $dissolving) {
+            Button(L("Delete Group", "刪除群組"), role: .destructive) { state.dissolve(path, scope: scope); done() }
+        } message: { Text(L("Only the group is removed. Its \(scope == .hosts ? "hosts" : "snippets") and subgroups move up one level.", "只會移除群組。裡面的\(scope == .hosts ? "主機" : "片段")和子群組會移到上一層。")) }
     }
 }
 
@@ -239,8 +239,8 @@ private struct MoveMenu: View {
     let done: () -> Void
 
     var body: some View {
-        Menu("移到群組") {
-            if !from.isEmpty { Button("最上層") { go("") }; Divider() }
+        Menu(L("Move to Group", "移到群組")) {
+            if !from.isEmpty { Button(L("Top Level", "最上層")) { go("") }; Divider() }
             // A group cannot go into itself.
             let moving = items.filter { $0.hasPrefix("g:") }.map { String($0.dropFirst(2)) }
             ForEach(state.tree(scope).paths.filter { p in p != from && !moving.contains { GroupTree.contains($0, p) } }, id: \.self) { p in
@@ -248,7 +248,7 @@ private struct MoveMenu: View {
             }
             if moving.isEmpty {
                 Divider()
-                Button("新增群組…") { state.groupEdit = GroupEdit(scope: scope, action: .create(parent: from, items: items)); done() }
+                Button(L("New Group…", "新增群組…")) { state.groupEdit = GroupEdit(scope: scope, action: .create(parent: from, items: items)); done() }
             }
         }
     }
@@ -265,23 +265,23 @@ private struct GroupNameSheet: View {
 
     private var title: String {
         switch edit.action {
-        case .rename: return "重新命名群組"
-        case .create(let parent, _): return parent.isEmpty ? "新增群組" : "在「\(GroupTree.name(parent))」裡新增群組"
+        case .rename: return L("Rename Group", "重新命名群組")
+        case .create(let parent, _): return parent.isEmpty ? L("New Group", "新增群組") : L("New Group in “\(GroupTree.name(parent))”", "在「\(GroupTree.name(parent))」裡新增群組")
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
-            TextField("名稱", text: $name).textFieldStyle(.roundedBorder).onSubmit(save)
+            TextField(L("Name", "名稱"), text: $name).textFieldStyle(.roundedBorder).onSubmit(save)
             if case .create(_, let items) = edit.action, !items.isEmpty {
-                Text("選取的 \(items.count) 個項目會移進去。").font(.callout).foregroundStyle(.secondary)
+                Text(L("\(items.count == 1 ? "The selected item" : "The \(items.count) selected items") will be moved into it.", "選取的 \(items.count) 個項目會移進去。")).font(.callout).foregroundStyle(.secondary)
             }
             if let error { Text(error).font(.callout).foregroundStyle(.orange) }
             HStack {
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存", action: save).keyboardShortcut(.defaultAction).disabled(name.trimmed.isEmpty)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Save", "儲存"), action: save).keyboardShortcut(.defaultAction).disabled(name.trimmed.isEmpty)
             }
         }
         .padding(18).frame(width: 340)
@@ -301,13 +301,13 @@ struct GroupField: View {
 
     var body: some View {
         HStack {
-            TextField("群組", text: $path, prompt: Text("選填,例如 kafka/qa"))
+            TextField(L("Group", "群組"), text: $path, prompt: Text(L("Optional, such as kafka/qa", "選填,例如 kafka/qa")))
             if !state.tree(scope).paths.isEmpty {
                 Menu {
-                    Button("最上層") { path = "" }
+                    Button(L("Top Level", "最上層")) { path = "" }
                     ForEach(state.tree(scope).paths, id: \.self) { p in Button(p) { path = p } }
                 } label: { Image(systemName: "chevron.up.chevron.down") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("選擇群組")
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("Choose Group", "選擇群組"))
             }
         }
     }
@@ -334,44 +334,44 @@ private struct HostsPage: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("搜尋主機,或貼上 ssh、gcloud、aws 連線指令", text: $query)
+                TextField(L("Search hosts, or paste an ssh, gcloud or aws command", "搜尋主機,或貼上 ssh、gcloud、aws 連線指令"), text: $query)
                     .textFieldStyle(.plain).focused($searching)
                     .onSubmit { connect(q, shown) }
                     .onKeyPress(.escape) { query = ""; return .handled }
-                Button("連線") { connect(q, shown) }.disabled(!canConnect(q, shown))
+                Button(L("Connect", "連線")) { connect(q, shown) }.disabled(!canConnect(q, shown))
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
             .padding(.horizontal, 16).padding(.top, 12)
             PageBar {
                 Menu {
-                    Button("新增群組…") { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) }
+                    Button(L("New Group…", "新增群組…")) { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) }
                     Divider()
-                    Button("從 Google Cloud 匯入…") { state.showGCloudImport = true }
-                    Button("從 AWS 匯入…") { state.showAWSImport = true }
-                    Button("重新讀取 SSH config") { state.reloadSSHConfig() }
-                } label: { Label("新增主機", systemImage: "plus") } primaryAction: { state.newHost() }.fixedSize()
-                Button { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) } label: { Label("新增群組", systemImage: "folder.badge.plus") }
-                Button { state.openLocal() } label: { Label("本機終端", systemImage: "terminal") }
+                    Button(L("Import from Google Cloud…", "從 Google Cloud 匯入…")) { state.showGCloudImport = true }
+                    Button(L("Import from AWS…", "從 AWS 匯入…")) { state.showAWSImport = true }
+                    Button(L("Reload SSH Config", "重新讀取 SSH config")) { state.reloadSSHConfig() }
+                } label: { Label(L("New Host", "新增主機"), systemImage: "plus") } primaryAction: { state.newHost() }.fixedSize()
+                Button { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) } label: { Label(L("New Group", "新增群組"), systemImage: "folder.badge.plus") }
+                Button { state.openLocal() } label: { Label(L("Local Terminal", "本機終端"), systemImage: "terminal") }
                 Spacer()
-                if !selection.isEmpty { Text("已選 \(selection.count) 台").foregroundStyle(.secondary) }
+                if !selection.isEmpty { Text(L("\(selection.count) selected", "已選 \(selection.count) 台")).foregroundStyle(.secondary) }
                 LayoutToggle()
             }
             if !state.allTags.isEmpty { TagBar(chosen: $tags) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if !state.hostGroup.isEmpty, !filtering { Breadcrumb(scope: .hosts, root: "所有主機", path: $state.hostGroup) { selection = [] } }
+                    if !state.hostGroup.isEmpty, !filtering { Breadcrumb(scope: .hosts, root: L("All Hosts", "所有主機"), path: $state.hostGroup) { selection = [] } }
                     if !groups.isEmpty {
-                        CardGrid(title: "群組") {
+                        CardGrid(title: L("Groups", "群組")) {
                             ForEach(groups, id: \.self) { GroupCard(scope: .hosts, path: $0, current: $state.hostGroup) { selection = [] } }
                         }
                     }
                     if !shown.isEmpty {
-                        CardGrid(title: "主機") { ForEach(shown) { card($0, showsGroup: filtering) } }
+                        CardGrid(title: L("Hosts", "主機")) { ForEach(shown) { card($0, showsGroup: filtering) } }
                     } else if filtering {
-                        Text(isCommand(q) ? "按 Enter 執行這條指令" : "找不到符合的主機").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        Text(isCommand(q) ? L("Press Enter to run this command", "按 Enter 執行這條指令") : L("No matching hosts", "找不到符合的主機")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
                     } else if groups.isEmpty {
-                        Text(state.hostGroup.isEmpty ? "新增主機、從雲端匯入,\n或在上方直接貼上連線指令。" : "這個群組還是空的。\n把主機拖到群組上,或在主機上按右鍵選「移到群組」。")
+                        Text(state.hostGroup.isEmpty ? L("Add a host, import from the cloud,\nor paste a connection command above.", "新增主機、從雲端匯入,\n或在上方直接貼上連線指令。") : L("This group is empty.\nDrag hosts onto it, or right-click a host and choose Move to Group.", "這個群組還是空的。\n把主機拖到群組上,或在主機上按右鍵選「移到群組」。"))
                             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
                     }
                 }
@@ -382,10 +382,10 @@ private struct HostsPage: View {
         .onChange(of: state.hostGroup) { selection = [] }
         .onChange(of: state.allTags) { tags.formIntersection(state.allTags) }
         .onChange(of: state.searchRequest) { searching = true }
-        .confirmationDialog(deleting.count == 1 ? "刪除「\(deleting[0].displayName)」?" : "刪除 \(deleting.count) 台主機?",
+        .confirmationDialog(deleting.count == 1 ? L("Delete “\(deleting[0].displayName)”?", "刪除「\(deleting[0].displayName)」?") : L("Delete \(deleting.count) hosts?", "刪除 \(deleting.count) 台主機?"),
                             isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
-            Button("刪除", role: .destructive) { deleting.forEach(state.delete); selection = [] }
-        } message: { Text("只會移除 Bolt 裡的設定,不影響遠端機器。") }
+            Button(L("Delete", "刪除"), role: .destructive) { deleting.forEach(state.delete); selection = [] }
+        } message: { Text(L("This only removes the settings in Bolt. Remote machines are not affected.", "只會移除 Bolt 裡的設定,不影響遠端機器。")) }
     }
 
     private func isCommand(_ q: String) -> Bool { q.contains(" ") }
@@ -407,9 +407,9 @@ private struct HostsPage: View {
         return Card(title: v.host.displayName, detail: [place, v.detail].filter { !$0.isEmpty }.joined(separator: " · "),
                     symbol: v.host.kind.symbol, color: v.host.kind.color, selected: selection.contains(v.id), tags: v.host.tags) {
             if v.source == .saved {
-                Button { state.editing = v.host } label: { Image(systemName: "pencil") }.help("編輯").accessibilityLabel("編輯")
+                Button { state.editing = v.host } label: { Image(systemName: "pencil") }.help(L("Edit", "編輯")).accessibilityLabel(L("Edit", "編輯"))
             }
-            Button { state.open(v.host) } label: { Image(systemName: "arrow.right.circle.fill") }.help("連線").accessibilityLabel("連線")
+            Button { state.open(v.host) } label: { Image(systemName: "arrow.right.circle.fill") }.help(L("Connect", "連線")).accessibilityLabel(L("Connect", "連線"))
         }
         .onTapGesture(count: 2) { state.open(v.host) }
         .simultaneousGesture(TapGesture().onEnded {
@@ -419,20 +419,20 @@ private struct HostsPage: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .accessibilityAction { state.open(v.host) }
         .contextMenu {
-            Button(targets.count == 1 ? "連線" : "連線 \(targets.count) 台") { targets.forEach { state.open($0.host) } }
+            Button(targets.count == 1 ? L("Connect", "連線") : L("Connect to \(targets.count) Hosts", "連線 \(targets.count) 台")) { targets.forEach { state.open($0.host) } }
             if targets.count == 1 {
                 if v.source == .saved {
-                    Button("編輯…") { state.editing = v.host }
-                    Button("複製一份…") { var c = v.host; c.id = UUID(); c.name = c.displayName + " 副本"; state.editing = c }
+                    Button(L("Edit…", "編輯…")) { state.editing = v.host }
+                    Button(L("Duplicate…", "複製一份…")) { var c = v.host; c.id = UUID(); c.name = c.displayName + L(" copy", " 副本"); state.editing = c }
                 } else {
-                    Button("另存為主機…") { state.editing = v.host }
+                    Button(L("Save as New Host…", "另存為主機…")) { state.editing = v.host }
                 }
             }
             MoveMenu(scope: .hosts, items: ids, from: v.host.group) { selection = [] }
             TagMenu(items: ids, hosts: targets.map(\.host))
             if saved.count == targets.count {
                 Divider()
-                Button(saved.count == 1 ? "刪除…" : "刪除 \(saved.count) 台…", role: .destructive) { deleting = saved }
+                Button(saved.count == 1 ? L("Delete…", "刪除…") : L("Delete \(saved.count) Hosts…", "刪除 \(saved.count) 台…"), role: .destructive) { deleting = saved }
             }
         }
     }
@@ -453,23 +453,23 @@ private struct SnippetsPage: View {
         let groups = q.isEmpty ? state.snippetTree.children(of: state.snippetGroup) : []
         VStack(spacing: 0) {
             PageBar {
-                Button { state.editingSnippet = Snippet(group: state.snippetGroup) } label: { Label("新增片段", systemImage: "plus") }
-                Button { state.groupEdit = GroupEdit(scope: .snippets, action: .create(parent: state.snippetGroup, items: [])) } label: { Label("新增群組", systemImage: "folder.badge.plus") }
+                Button { state.editingSnippet = Snippet(group: state.snippetGroup) } label: { Label(L("New Snippet", "新增片段"), systemImage: "plus") }
+                Button { state.groupEdit = GroupEdit(scope: .snippets, action: .create(parent: state.snippetGroup, items: [])) } label: { Label(L("New Group", "新增群組"), systemImage: "folder.badge.plus") }
                 Spacer()
-                TextField("搜尋片段", text: $query).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
+                TextField(L("Search snippets", "搜尋片段"), text: $query).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
                 LayoutToggle()
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if !state.snippetGroup.isEmpty, q.isEmpty { Breadcrumb(scope: .snippets, root: "所有片段", path: $state.snippetGroup) { selection = [] } }
+                    if !state.snippetGroup.isEmpty, q.isEmpty { Breadcrumb(scope: .snippets, root: L("All Snippets", "所有片段"), path: $state.snippetGroup) { selection = [] } }
                     if !groups.isEmpty {
-                        CardGrid(title: "群組") {
+                        CardGrid(title: L("Groups", "群組")) {
                             ForEach(groups, id: \.self) { GroupCard(scope: .snippets, path: $0, current: $state.snippetGroup) { selection = [] } }
                         }
                     }
                     if !shown.isEmpty { CardGrid(title: "Snippets") { ForEach(shown) { card($0) } } }
                     else if groups.isEmpty || !q.isEmpty {
-                        Text(q.isEmpty ? "把常用指令存成片段,一鍵送進終端。" : "找不到符合的片段").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        Text(q.isEmpty ? L("Save commands you use often and send them to the terminal in one click.", "把常用指令存成片段,一鍵送進終端。") : L("No matching snippets", "找不到符合的片段")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .topLeading)
@@ -477,8 +477,8 @@ private struct SnippetsPage: View {
             }
         }
         .onChange(of: state.snippetGroup) { selection = [] }
-        .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("刪除", role: .destructive) { if let s = deleting { state.delete(s) } }
+        .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L("Delete", "刪除"), role: .destructive) { if let s = deleting { state.delete(s) } }
         }
     }
 
@@ -486,7 +486,7 @@ private struct SnippetsPage: View {
         let id = "n:" + s.id.uuidString, ids = selection.contains(id) ? selection : [id]
         return Card(title: s.displayName, detail: s.command.replacingOccurrences(of: "\n", with: " ⏎ "), symbol: "curlybraces",
                     color: UIColor(red: 0.05, green: 0.33, blue: 0.52), selected: selection.contains(id)) {
-            Button { state.editingSnippet = s } label: { Image(systemName: "pencil") }.help("編輯").accessibilityLabel("編輯")
+            Button { state.editingSnippet = s } label: { Image(systemName: "pencil") }.help(L("Edit", "編輯")).accessibilityLabel(L("Edit", "編輯"))
         }
         .onTapGesture(count: 2) { state.editingSnippet = s }
         .simultaneousGesture(TapGesture().onEnded {
@@ -496,15 +496,15 @@ private struct SnippetsPage: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .accessibilityAction { state.editingSnippet = s }
         .contextMenu {
-            Menu("執行於") {
+            Menu(L("Run in", "執行於")) {
                 ForEach(state.tabs.filter { $0.focusedSession?.isLive == true }) { t in
                     Button(t.focusedSession?.host.displayName ?? "") { state.run(s, in: t) }
                 }
             }.disabled(!state.tabs.contains { $0.focusedSession?.isLive == true })
-            Button("編輯…") { state.editingSnippet = s }
+            Button(L("Edit…", "編輯…")) { state.editingSnippet = s }
             MoveMenu(scope: .snippets, items: ids, from: s.group) { selection = [] }
             Divider()
-            Button("刪除…", role: .destructive) { deleting = s }
+            Button(L("Delete…", "刪除…"), role: .destructive) { deleting = s }
         }
     }
 }
@@ -517,10 +517,10 @@ private struct ForwardsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar { Button { state.editingForward = Forward() } label: { Label("新增轉發", systemImage: "plus") }; Spacer() }
+            PageBar { Button { state.editingForward = Forward() } label: { Label(L("New Forward", "新增轉發"), systemImage: "plus") }; Spacer() }
             ScrollView {
                 if state.forwards.isEmpty {
-                    Text("把遠端的服務接到這台電腦,例如資料庫或內部網頁。").foregroundStyle(.secondary).padding(58)
+                    Text(L("Reach remote services from this Mac, such as a database or an internal website.", "把遠端的服務接到這台電腦,例如資料庫或內部網頁。")).foregroundStyle(.secondary).padding(58)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12, alignment: .top)], spacing: 12) {
                         ForEach(state.forwards) { f in
@@ -529,17 +529,17 @@ private struct ForwardsPage: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { state.editingForward = f }
                                 .contextMenu {
-                                    Button("編輯…") { state.editingForward = f }
-                                    Button("刪除…", role: .destructive) { deleting = f }
+                                    Button(L("Edit…", "編輯…")) { state.editingForward = f }
+                                    Button(L("Delete…", "刪除…"), role: .destructive) { deleting = f }
                                 }
                         }
                     }.padding(18)
                 }
             }.frame(maxWidth: .infinity)
         }
-        .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("刪除", role: .destructive) { if let f = deleting { state.delete(f) } }
-        } message: { Text("如果正在轉發,會一併停止。") }
+        .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L("Delete", "刪除"), role: .destructive) { if let f = deleting { state.delete(f) } }
+        } message: { Text(L("If it is running, it will be stopped.", "如果正在轉發,會一併停止。")) }
     }
 }
 
@@ -549,23 +549,23 @@ private struct ScriptsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar { Button { state.newScript() } label: { Label("新增腳本", systemImage: "plus") }; Spacer(); LayoutToggle() }
+            PageBar { Button { state.newScript() } label: { Label(L("New Script", "新增腳本"), systemImage: "plus") }; Spacer(); LayoutToggle() }
             ScrollView {
                 if state.scripts.isEmpty {
-                    Text("用 Python、Shell 或 JavaScript 自動登入、等待輸出再送指令。").foregroundStyle(.secondary).padding(58)
+                    Text(L("Log in, wait for output and send commands with Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript 自動登入、等待輸出再送指令。")).foregroundStyle(.secondary).padding(58)
                 } else {
                     CardGrid(title: "") {
                         ForEach(state.scripts, id: \.self) { name in
                             Card(title: (name as NSString).deletingPathExtension, detail: ScriptLanguage(name: name).label, symbol: "applescript",
                                  color: UIColor(red: 0.42, green: 0.36, blue: 0.66)) {
-                                Button { state.editScript(name) } label: { Image(systemName: "pencil") }.help("編輯").accessibilityLabel("編輯")
+                                Button { state.editScript(name) } label: { Image(systemName: "pencil") }.help(L("Edit", "編輯")).accessibilityLabel(L("Edit", "編輯"))
                             }
                             .onTapGesture(count: 2) { state.editScript(name) }
                             .contextMenu {
-                                Button("編輯…") { state.editScript(name) }
-                                Button("用預設程式開啟") { state.openScriptFile(name) }
+                                Button(L("Edit…", "編輯…")) { state.editScript(name) }
+                                Button(L("Open in Default App", "用預設程式開啟")) { state.openScriptFile(name) }
                                 Divider()
-                                Button("丟到垃圾桶…", role: .destructive) { deleting = name }
+                                Button(L("Move to Trash…", "丟到垃圾桶…"), role: .destructive) { deleting = name }
                             }
                         }
                     }.padding(18)
@@ -573,9 +573,9 @@ private struct ScriptsPage: View {
             }.frame(maxWidth: .infinity)
         }
         .onAppear { state.reloadScripts() }
-        .confirmationDialog("把「\(deleting ?? "")」丟到垃圾桶?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("丟到垃圾桶", role: .destructive) { if let d = deleting { state.trashScript(d) } }
-        } message: { Text("設定為登入時執行這個腳本的主機會顯示錯誤。") }
+        .confirmationDialog(L("Move “\(deleting ?? "")” to the Trash?", "把「\(deleting ?? "")」丟到垃圾桶?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L("Move to Trash", "丟到垃圾桶"), role: .destructive) { if let d = deleting { state.trashScript(d) } }
+        } message: { Text(L("Hosts set to run this script at login will show an error.", "設定為登入時執行這個腳本的主機會顯示錯誤。")) }
     }
 }
 
@@ -586,12 +586,12 @@ private struct LogsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageBar {
-                Button { state.openLogFolder() } label: { Label("開啟資料夾", systemImage: "folder") }
-                Toggle("自動記錄新連線", isOn: state.$recordNewSessions).toggleStyle(.checkbox)
+                Button { state.openLogFolder() } label: { Label(L("Open Folder", "開啟資料夾"), systemImage: "folder") }
+                Toggle(L("Record New Connections Automatically", "自動記錄新連線"), isOn: state.$recordNewSessions).toggleStyle(.checkbox)
                 Spacer()
             }
             if logs.isEmpty {
-                Text("還沒有連線紀錄。\n連線後按 ⌘⇧L 開始記錄。").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(58)
+                Text(L("No session logs yet.\nPress ⌘⇧L while connected to start recording.", "還沒有連線紀錄。\n連線後按 ⌘⇧L 開始記錄。")).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(58)
                 Spacer()
             } else {
                 List(logs) { log in
@@ -605,8 +605,8 @@ private struct LogsPage: View {
                     .padding(.vertical, 4).contentShape(Rectangle())
                     .onTapGesture(count: 2) { NSWorkspace.shared.open(log.url) }
                     .contextMenu {
-                        Button("開啟") { NSWorkspace.shared.open(log.url) }
-                        Button("在 Finder 顯示") { NSWorkspace.shared.activateFileViewerSelecting([log.url]) }
+                        Button(L("Open", "開啟")) { NSWorkspace.shared.open(log.url) }
+                        Button(L("Show in Finder", "在 Finder 顯示")) { NSWorkspace.shared.activateFileViewerSelecting([log.url]) }
                     }
                 }.scrollContentBackground(.hidden)
             }

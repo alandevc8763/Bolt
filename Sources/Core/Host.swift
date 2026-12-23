@@ -12,10 +12,10 @@ enum HostKind: String, Codable, CaseIterable, Identifiable {
         case .gcloud: return "gcloud"
         case .aws: return "AWS SSM"
         case .telnet: return "Telnet"
-        case .serial: return "序列埠"
-        case .mainframe: return "大型主機(TN3270)"
-        case .command: return "自訂指令"
-        case .local: return "本機終端"
+        case .serial: return L("Serial Port", "序列埠")
+        case .mainframe: return L("Mainframe (TN3270)", "大型主機(TN3270)")
+        case .command: return L("Custom Command", "自訂指令")
+        case .local: return L("Local Terminal", "本機終端")
         }
     }
 
@@ -40,9 +40,9 @@ enum GCloudRoute: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .automatic: return "自動"
-        case .iap: return "IAP 通道"
-        case .internalIP: return "內部 IP"
+        case .automatic: return L("Automatic", "自動")
+        case .iap: return L("IAP Tunnel", "IAP 通道")
+        case .internalIP: return L("Internal IP", "內部 IP")
         }
     }
 }
@@ -129,7 +129,7 @@ struct Host: Codable, Identifiable, Equatable {
 
     var displayName: String {
         if !name.isEmpty { return name }
-        if kind == .command { return command.isEmpty ? "未命名" : command }
+        if kind == .command { return command.isEmpty ? L("Untitled", "未命名") : command }
         return address.isEmpty ? kind.label : address
     }
 
@@ -141,7 +141,7 @@ struct Host: Codable, Identifiable, Equatable {
         case .telnet, .mainframe: return address + (port.isEmpty ? "" : ":" + port)
         case .serial: return address.replacingOccurrences(of: "/dev/cu.", with: "") + " · " + serial.summary
         case .command: return command
-        case .local: return "登入 shell"
+        case .local: return L("Login shell", "登入 shell")
         }
     }
 

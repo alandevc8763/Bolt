@@ -27,7 +27,7 @@ struct SerialSettings: Codable, Equatable {
         for a in arguments {
             let parts = a.split(separator: "=", maxSplits: 1).map(String.init)
             let value = parts.count > 1 ? parts[1] : ""
-            func need<T>(_ v: T?) throws -> T { if let v { return v }; throw LaunchError("無效的序列埠參數:\(a)") }
+            func need<T>(_ v: T?) throws -> T { if let v { return v }; throw LaunchError(L("Invalid serial port option: \(a)", "無效的序列埠參數:\(a)")) }
             switch parts[0] {
             case "--baud": baud = try need(Int(value).flatMap { (50...4_000_000).contains($0) ? $0 : nil })
             case "--data": dataBits = try need(Int(value).flatMap { (5...8).contains($0) ? $0 : nil })
@@ -36,7 +36,7 @@ struct SerialSettings: Codable, Equatable {
             case "--flow": flow = try need(Flow(rawValue: value))
             case "--enter": enter = try need(Enter(rawValue: value))
             case "--echo": localEcho = true
-            default: throw LaunchError("無效的序列埠參數:\(a)")
+            default: throw LaunchError(L("Invalid serial port option: \(a)", "無效的序列埠參數:\(a)"))
             }
         }
     }

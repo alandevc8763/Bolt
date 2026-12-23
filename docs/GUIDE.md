@@ -1,0 +1,177 @@
+# Bolt Guide
+
+[繁體中文](GUIDE_TW.md) · [Back to the README](../README.md)
+
+## Connections
+
+| Type | Notes |
+|---|---|
+| SSH | Runs the system's `ssh`. Hosts in `~/.ssh/config` are listed automatically, and `ProxyCommand`, `Match` and agents work as usual |
+| gcloud | `gcloud compute ssh`, through IAP or an internal IP. VMs can be imported from a project |
+| AWS SSM | `aws ssm start-session` with a profile and region. Instances can be imported |
+| Telnet | Built in, with window size, terminal type and Break. Not encrypted, so use it only on networks you trust |
+| Serial port | USB serial adapters and the like, with baud rate, parity, flow control and what Enter sends |
+| Mainframe | TN3270. Needs `c3270`: `brew install x3270` |
+| Custom command | Any command, run in your login shell, so aliases and functions work |
+| Local terminal | Your login shell |
+
+You can also start a connection from the command line: `open -n -a /Applications/Bolt.app --args --exec "gcloud compute ssh my-vm"`
+
+## Shortcuts
+
+| Keys | Action |
+|---|---|
+| ⌘K | Search hosts, or type a command to run |
+| ⌘T / ⌘N | Local terminal / new host |
+| ⌘D / ⌘⇧D | Split right / down, using the same host |
+| ⌘] | Next pane |
+| ⌘⇧[ / ⌘⇧] / ⌘1–9 | Switch tabs |
+| ⌘W | Close the pane |
+| ⌘F | Search the output |
+| ⌘⇧L | Start or stop recording |
+| ⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E | Snippets / scripts / forwarding / files panel |
+| ⌘, | Settings (language, theme, font, highlighting) |
+| ⌘⇧H | Turn keyword highlighting on or off |
+| ⌘⇧K | Back to the vault |
+| ⌘⇧B | Send Break (Telnet, serial) |
+| Enter | Reconnect after a connection ended |
+
+## Snippets
+
+⌘⇧S opens the panel. ▶ runs a snippet in the current terminal; the button next to it inserts the text without pressing Enter. Right-click to send it to every pane of the tab. Snippets can also be searched and run from ⌘K. Snippets with several lines are sent line by line.
+
+## Scripts
+
+⌘⇧J opens the panel. Scripts can be written in Python, shell or JavaScript, with the same functions:
+
+```python
+from bolt import *
+import re
+
+wait_for("Username:")
+send_line("admin")
+wait_for("Password:")
+send_line(ask_password("Device password"))   # never saved
+wait_for("#")
+send_line("show version")
+print("Version", re.search(r"Version (\S+)", read_until("#"))[1])
+```
+
+```bash
+bolt wait-for "Username:"
+bolt send-line "admin"
+bolt wait-for "Password:"
+bolt send-line "$(bolt ask-password "Device password")"
+bolt wait-for "#"
+bolt send-line "show version"
+echo "Version $(bolt wait-for -r 'Version (\S+)')"
+```
+
+```js
+waitFor("Username:");
+sendLine("admin");
+waitFor("Password:");
+sendLine(askPassword("Device password"));
+```
+
+| Python | Shell (`bolt …`) | JavaScript | Purpose |
+|---|---|---|---|
+| `send` / `send_line` | `send` / `send-line` | `send` / `sendLine` | Send text / send text and press Enter |
+| `wait_for(pattern, seconds)` | `wait-for [-r] [-t seconds] pattern` | `waitFor` | Wait for text, 30 seconds by default. A timeout stops the script |
+| `read_until(pattern, seconds)` | `read-until [-r] [-t seconds] pattern` | `readUntil` | The same, returning the output before the match |
+| `expect([pattern…], seconds)` | `expect [-r] [-t seconds] pattern…` | `expect` | Which pattern came first, counted from 0, or -1 on timeout |
+| `ask` / `ask_password` | `ask` / `ask-password` | `ask` / `askPassword` | Show an input dialog |
+| `screen` / `sleep` / `log` / `send_break` | `screen` / `sleep` / `log` / `send-break` | `screen` / `sleep` / `log` / `sendBreak` | Current screen / wait / show a status / send Break |
+| `host.name` `.address` `.user` | `$BOLT_HOST_NAME` `_ADDRESS` `_USER` | `host.name` `.address` `.user` | Settings of the current host |
+
+- Patterns can be regular expressions: `re.compile()` in Python, `-r` in shell, `/…/` in JavaScript.
+- When a dialog is cancelled, Python and JavaScript get `None` / `null`, and sending that stops the script. Shell scripts stop right away.
+- When a `bolt` command fails in a shell script, Bolt ends the whole script; `set -e` is not needed. Python raises `BoltError`, which `try` can handle.
+- Python and shell scripts run **on your Mac** as you, can read and change your files, and start in your home folder. Only run scripts you trust.
+- A `#!` line chooses the program, such as the Python of a venv. Otherwise `python3` from PATH or `/bin/bash` is used.
+- `print`, `echo` and errors appear below the terminal, which keeps the last 500 lines. Scripts have no standard input; use `ask`.
+
+"Script at Login" in the host editor runs a script on every connection, including reconnects. Scripts are plain text files in `~/Library/Application Support/Bolt/Scripts/`, so do not write passwords in them. A JavaScript loop that never calls one of these functions cannot be stopped; Python and shell scripts can.
+
+## Vault and groups
+
+The Vault tab (⌘⇧K) is the home page. Choose hosts, keychain, forwarding, snippets, scripts, known hosts or logs on the left. Double-click a host to connect; every connection is a tab at the top.
+
+- **Groups** can contain groups. Click to open one, and use the path at the top to go back. Typing `kafka/qa` in the Group field of a host or snippet creates them too.
+- **To move hosts**, drag cards onto a group, or right-click and choose Move to Group. ⌘-click selects several.
+- **Deleting a group** only removes the group. Its hosts and subgroups move up one level.
+- Hosts from `~/.ssh/config` can be grouped too. Bolt remembers this itself and never changes your SSH config.
+- **The search field** always searches all groups. You can also paste a connection command and press Enter.
+
+### Tags
+
+Add tags from a host's right-click menu or in the editor; a host can have several. Click tags at the top to filter across groups; with several, only hosts that have all of them are shown. Right-click a tag to rename or remove it. Icon colors show the type of connection, such as orange for AWS.
+
+## Keychain
+
+- **Identities** hold a user name, key and password that several SSH hosts can share. Fields filled in on the host itself win.
+- **Keys** lists the private keys in `~/.ssh` with type and fingerprint. You can generate keys, copy public keys and remember passphrases. Bolt never copies key files or overwrites existing ones.
+
+Passwords and passphrases are in this Mac's login keychain. They are not synced to iCloud and never written to Bolt's settings or command lines.
+
+- A password is filled in only when ssh asks for this user on this host. Questions from jump hosts, one-time codes and password changes are left to you.
+- It is tried once per connection. If it is wrong, you type it in the terminal, so the account does not get locked.
+- This works for terminals, file transfers and forwards. Identities are for SSH hosts only; remembered passphrases also work for `~/.ssh/config` and gcloud hosts.
+- The app has no Apple developer signature, so macOS may ask again for keychain access after an update.
+
+## Known Hosts
+
+Lists the host keys in `~/.ssh/known_hosts` and `google_compute_known_hosts`. You can search, copy and delete them; the previous file is kept as `.bolt-backup`. Hashed entries are only found by their complete host name.
+
+## AWS SSM
+
+Needs the [AWS CLI](https://aws.amazon.com/cli/) and the Session Manager plugin (`brew install --cask session-manager-plugin`).
+
+- Paste `aws ssm start-session --target i-… --region … --profile …` into ⌘K to connect. "Save as Host…" fills in the fields.
+- File → Import from AWS… lists instances managed by Systems Manager and needs `ssm:DescribeInstanceInformation`. With `ec2:DescribeInstances`, their Name tags are shown.
+- Forwards can go to the instance itself or to another host it can reach, such as RDS. They reconnect after an idle timeout.
+- Sessions start in `sh`. For bash, put `bash -l` in "Run After Login".
+- Bolt tells you when credentials have expired. It never saves or renews them.
+
+SSM itself cannot transfer files. If the instance runs sshd and you have a key, add this to `~/.ssh/config` and enter `ssh ec2-user@i-…` in ⌘K; the files panel then works:
+
+```
+Host i-* mi-*
+    ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile my-profile --region ap-northeast-1
+```
+
+## Language, appearance and highlighting
+
+Settings (⌘,) → General sets the language: same as the system, English or 繁體中文. It takes effect the next time Bolt opens. Everything else applies to open terminals at once.
+
+- **Themes**: Bolt, Dracula, Tokyo Night, Nord, Gruvbox, Solarized Dark / Light and GitHub Light. The interface turns dark or light to match.
+- **Font**: any installed monospaced font. ⌘= / ⌘- also change the size.
+- **Highlighting** marks errors, warnings, successes and IP addresses. A rule is a list of keywords separated by commas (any case, whole words in English) or a regular expression. ⌘⇧H turns it all on or off.
+
+Highlighting only changes what you see, not what is copied, logged or read by scripts. Text that a program colored itself is left alone. A keyword split by a line wrap is not marked. Regular expressions that are too slow are paused and marked in Settings.
+
+## File transfer (SFTP)
+
+⌘⇧E opens the panel. Click Connect to browse the current host.
+
+- Works with SSH, gcloud (including IAP) and `~/.ssh/config` hosts, and with `ssh …` or `gcloud compute ssh …` commands you pasted, unless they contain shell syntax such as `|` or `$`, or `--command`.
+- **Upload** by dragging files or folders from Finder, or with Upload…. Bolt asks before replacing anything.
+- **Download** by double-clicking, or select and click Download, to the Downloads folder. Right-click to choose another place. Files on your Mac are never overwritten; copies are named `a 2.txt`.
+- Data goes to a `.bolt-part-…` file first and gets its real name when complete. When replacing a file that belongs to someone else, or in a folder you cannot write to, the file itself is written to keep its owner, so an interruption leaves it incomplete.
+- Links to folders, named pipes and device files are skipped and listed.
+- This is a separate SSH connection, so you may have to enter a one-time code again, or a password that is not in the keychain.
+- Resuming, deleting, renaming and changing permissions are not supported; use the terminal.
+
+## Port forwarding
+
+⌘⇧F opens the panel. Local (`-L`), remote (`-R`) and SOCKS5 (`-D`) forwards go through SSH, gcloud or SSH config hosts. AWS SSM hosts support local forwards only.
+
+Each forward is its own background connection. If it needs a password or a host key confirmation, click Show Terminal. Forwards that worked before reconnect by themselves after 2, 5, 10, 30 and 60 seconds, and at once when the network returns or the Mac wakes. They stop when the login is refused or the host key does not match. Forwards do not start by themselves when Bolt opens.
+
+## Session logs
+
+⌘⇧L starts or stops recording the current pane. The Terminal menu can record new connections automatically; this is off by default. Logs are plain text with the time on every line, in `~/Library/Logs/Bolt/DATE/`, readable only by you. Full-screen programs such as `vim` and `top` are skipped. Passwords that are not shown are not recorded, but sensitive output is. Logs are never deleted automatically.
+
+## Data and security
+
+Hosts, snippets and forwards are JSON files in `~/Library/Application Support/Bolt/`, readable only by you. Passwords go to the macOS keychain, and only if you choose to save them. Custom commands and snippets are plain text, so do not put passwords in them. More in [SECURITY.md](../SECURITY.md).

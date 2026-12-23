@@ -9,7 +9,7 @@ enum Tags {
         var seen = Set<String>()
         return tags.map(\.trimmed).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
-    static func parse(_ text: String) -> [String] { cleaned(text.components(separatedBy: CharacterSet(charactersIn: ",,、\n"))) }
+    static func parse(_ text: String) -> [String] { cleaned(text.components(separatedBy: CharacterSet(charactersIn: ",,、\n"))) } // not translated
     static func has(_ tags: [String], _ tag: String) -> Bool { tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }
     static func set(_ tag: String, _ on: Bool, in tags: [String]) -> [String] {
         on ? cleaned(tags + [tag]) : tags.filter { $0.caseInsensitiveCompare(tag) != .orderedSame }

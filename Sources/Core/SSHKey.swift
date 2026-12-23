@@ -72,12 +72,12 @@ struct SSHKey: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
         case ed25519, rsa
         var id: String { rawValue }
-        var label: String { self == .ed25519 ? "Ed25519(建議)" : "RSA 4096(舊設備)" }
+        var label: String { self == .ed25519 ? L("Ed25519 (recommended)", "Ed25519(建議)") : L("RSA 4096 (older devices)", "RSA 4096(舊設備)") }
     }
 
     /// The passphrase goes over a private socket, never on a command line that `ps` shows.
     static func generate(_ kind: Kind, at path: String, comment: String, passphrase: String, helper: URL) throws {
-        for p in [path, path + ".pub"] where FileManager.default.fileExists(atPath: p) { throw LaunchError("\((p as NSString).lastPathComponent) 已經存在,請換一個名稱") }
+        for p in [path, path + ".pub"] where FileManager.default.fileExists(atPath: p) { throw LaunchError(L("\((p as NSString).lastPathComponent) already exists. Choose another name", "\((p as NSString).lastPathComponent) 已經存在,請換一個名稱")) }
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         _ = try keygen(["-q", "-t", kind.rawValue] + (kind == .rsa ? ["-b", "4096"] : []) + ["-C", comment, "-f", path], passphrase, helper)
     }
@@ -85,7 +85,7 @@ struct SSHKey: Identifiable, Equatable {
     /// The public key line; fails when the passphrase is wrong.
     static func publicKey(_ path: String, passphrase: String, helper: URL) throws -> String {
         do { return try String(decoding: keygen(["-y", "-f", path], passphrase, helper), as: UTF8.self).trimmed }
-        catch let e as LaunchError { throw e.message.contains("incorrect passphrase") ? LaunchError("密語不正確") : e }
+        catch let e as LaunchError { throw e.message.contains("incorrect passphrase") ? LaunchError(L("Wrong passphrase", "密語不正確")) : e }
     }
 
     private static func keygen(_ args: [String], _ passphrase: String, _ helper: URL) throws -> Data {

@@ -33,13 +33,14 @@ final class ScriptProcess {
 
     private func launch(_ file: URL, _ base: [String: String]) throws -> String? {
         let command = try Self.command(for: file)
-        guard let program = ShellEnvironment.find(command[0], in: base) else { throw LaunchError("找不到 \(command[0]),無法執行這個腳本") }
+        guard let program = ShellEnvironment.find(command[0], in: base) else { throw LaunchError(L("Could not find \(command[0]), so this script cannot run", "找不到 \(command[0]),無法執行這個腳本")) }
 
         let server = try RequestServer { [self] in answer($0) }
         defer { server.close() }
 
         var env = base
         env["BOLT_SOCKET"] = server.path
+        env["BOLT_LANG"] = Language.current.rawValue
         env["BOLT_HELPER"] = helper.path
         for (key, value) in runner.info { env["BOLT_HOST_" + key.uppercased()] = value }
         env["PATH"] = support.appendingPathComponent("bin").path + ":" + (base["PATH"] ?? "/usr/bin:/bin")
@@ -74,9 +75,9 @@ final class ScriptProcess {
         _ = readers.wait(timeout: .now() + 0.5)
 
         if let fatal { return fatal }
-        if code & 0x7F != 0 { return "程序被訊號 \(code & 0x7F) 中斷" }
+        if code & 0x7F != 0 { return L("Interrupted by signal \(code & 0x7F)", "程序被訊號 \(code & 0x7F) 中斷") }
         let exit = (code >> 8) & 0xFF
-        return exit == 0 ? nil : lastError.isEmpty ? "結束代碼 \(exit)" : lastError
+        return exit == 0 ? nil : lastError.isEmpty ? L("Exit code \(exit)", "結束代碼 \(exit)") : lastError
     }
 
     private func terminate() {
@@ -128,7 +129,7 @@ final class ScriptProcess {
 
     private func answer(_ request: [String: Any]?) -> [String: Any] {
         guard let request, let op = request["op"] as? String else {
-            return ["error": "無效的要求"]
+            return ["error": L("Invalid request", "無效的要求")]
         }
         do { return ["value": try perform(op, request["args"] as? [String: Any] ?? [:], fatal: request["fatal"] as? Bool ?? false)] } catch {
             let message = error.localizedDescription
@@ -161,7 +162,7 @@ final class ScriptProcess {
         case "log": runner.log(text ?? ""); return NSNull()
         case "ask", "askPassword":
             let answer = try runner.ask(text ?? "", secret: op == "askPassword", initial: args["initial"] as? String ?? "")
-            if answer == nil, fatal { throw LaunchError("已取消") }
+            if answer == nil, fatal { throw LaunchError(L("Cancelled", "已取消")) }
             return answer ?? NSNull()
         case "wait":
             guard let hit = try runner.wait(try patterns(), timeout) else { return NSNull() }
@@ -169,10 +170,10 @@ final class ScriptProcess {
         case "waitOne":
             guard let hit = try runner.wait(try patterns(), timeout) else {
                 let p = (args["patterns"] as? [[String: String]])?.first
-                throw LaunchError("等待逾時:\(p?["regex"] ?? p?["text"] ?? "")")
+                throw LaunchError(L("Timed out waiting for: \(p?["regex"] ?? p?["text"] ?? "")", "等待逾時:\(p?["regex"] ?? p?["text"] ?? "")"))
             }
             return ["index": hit.index, "before": hit.before, "groups": hit.groups.map { $0 ?? NSNull() as Any }] as [String: Any]
-        default: throw LaunchError("不支援的功能:\(op)")
+        default: throw LaunchError(L("Unsupported function: \(op)", "不支援的功能:\(op)"))
         }
     }
 }

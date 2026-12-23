@@ -23,27 +23,27 @@ struct AWSImport: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("從 AWS 匯入").font(.headline)
+                Text(L("Import from AWS", "從 AWS 匯入")).font(.headline)
                 HStack {
                     Picker("Profile", selection: $profile) {
-                        Text("請選擇").tag("")
+                        Text(L("Choose…", "請選擇")).tag("")
                         ForEach(profiles, id: \.self) { Text($0).tag($0) }
                     }
-                    TextField("區域", text: $region, prompt: Text("ap-northeast-1")).textFieldStyle(.roundedBorder).frame(width: 140)
-                    Button("讀取", action: load).disabled(profile.isEmpty || region.trimmed.isEmpty || loading)
+                    TextField(L("Region", "區域"), text: $region, prompt: Text("ap-northeast-1")).textFieldStyle(.roundedBorder).frame(width: 140)
+                    Button(L("Load", "讀取"), action: load).disabled(profile.isEmpty || region.trimmed.isEmpty || loading)
                 }
-                if found?.isEmpty == false { TextField("篩選執行個體", text: $filter).textFieldStyle(.roundedBorder) }
+                if found?.isEmpty == false { TextField(L("Filter instances", "篩選執行個體"), text: $filter).textFieldStyle(.roundedBorder) }
             }.padding(16)
             Divider()
             Group {
                 if let error {
                     ScrollView { Text(error).textSelection(.enabled).padding() }
                 } else if loading {
-                    ProgressView("正在讀取…")
+                    ProgressView(L("Loading…", "正在讀取…"))
                 } else if found == nil {
-                    Text("選擇 profile 和區域後按「讀取」").foregroundStyle(.secondary)
+                    Text(L("Choose a profile and region, then click Load", "選擇 profile 和區域後按「讀取」")).foregroundStyle(.secondary)
                 } else if found?.isEmpty == true {
-                    Text("這個區域沒有連上 Systems Manager 的執行個體").foregroundStyle(.secondary)
+                    Text(L("No instances in this region are connected to Systems Manager", "這個區域沒有連上 Systems Manager 的執行個體")).foregroundStyle(.secondary)
                 } else {
                     List(shown, selection: $selected) { i in
                         HStack {
@@ -57,10 +57,10 @@ struct AWSImport: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack {
-                Button("全選") { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
+                Button(L("Select All", "全選")) { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("匯入 \(selected.count) 台") {
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Import \(selected.count)", "匯入 \(selected.count) 台")) {
                     state.add((found ?? []).filter { selected.contains($0.id) }.map { AWS.host(for: $0, profile: source.profile, region: source.region) })
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(selected.isEmpty)

@@ -6,9 +6,9 @@ enum ToolsTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .snippets: return "Snippets"
-        case .scripts: return "腳本"
-        case .forwards: return "轉發"
-        case .files: return "檔案"
+        case .scripts: return L("Scripts", "腳本")
+        case .forwards: return L("Forwarding", "轉發")
+        case .files: return L("Files", "檔案")
         }
     }
 }
@@ -56,7 +56,7 @@ private struct SnippetList: View {
 
     var body: some View {
         if state.snippets.isEmpty {
-            PanelEmpty(text: "把常用指令存成片段,\n一鍵送進目前的終端。")
+            PanelEmpty(text: L("Save commands you use often\nand send them to the terminal in one click.", "把常用指令存成片段,\n一鍵送進目前的終端。"))
         } else {
             List {
               ForEach([""] + state.snippetTree.paths, id: \.self) { group in
@@ -67,21 +67,21 @@ private struct SnippetList: View {
                 }
               }
             }
-            .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                Button("刪除", role: .destructive) { if let s = deleting { state.delete(s) } }
+            .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button(L("Delete", "刪除"), role: .destructive) { if let s = deleting { state.delete(s) } }
             }
         }
-        PanelFooter(title: "新增片段") { state.editingSnippet = Snippet() }
+        PanelFooter(title: L("New Snippet", "新增片段")) { state.editingSnippet = Snippet() }
     }
 
     private func row(_ snippet: Snippet) -> some View {
                 SnippetRow(snippet: snippet).contextMenu {
-                    Button("執行") { state.send(snippet, run: true) }
-                    Button("只插入,不執行") { state.send(snippet, run: false) }
-                    Button("在這個分頁的所有窗格執行") { state.send(snippet, run: true, allPanes: true) }
+                    Button(L("Run", "執行")) { state.send(snippet, run: true) }
+                    Button(L("Insert Without Running", "只插入,不執行")) { state.send(snippet, run: false) }
+                    Button(L("Run in All Panes of This Tab", "在這個分頁的所有窗格執行")) { state.send(snippet, run: true, allPanes: true) }
                     Divider()
-                    Button("編輯…") { state.editingSnippet = snippet }
-                    Button("刪除…", role: .destructive) { deleting = snippet }
+                    Button(L("Edit…", "編輯…")) { state.editingSnippet = snippet }
+                    Button(L("Delete…", "刪除…"), role: .destructive) { deleting = snippet }
                 }
     }
 }
@@ -100,9 +100,9 @@ private struct SnippetRow: View {
             }
             Spacer(minLength: 0)
             Button { state.send(snippet, run: false) } label: { Image(systemName: "text.insert") }
-                .help("插入到終端,不執行").accessibilityLabel("插入")
+                .help(L("Insert into the terminal without running", "插入到終端,不執行")).accessibilityLabel(L("Insert", "插入"))
             Button { state.send(snippet, run: true) } label: { Image(systemName: "play.fill") }
-                .help("在目前的終端執行").accessibilityLabel("執行")
+                .help(L("Run in the current terminal", "在目前的終端執行")).accessibilityLabel(L("Run", "執行"))
         }
         .buttonStyle(.borderless)
         .disabled(state.currentSession == nil)
@@ -118,19 +118,19 @@ struct SnippetEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                TextField("名稱", text: $snippet.name, prompt: Text("選填"))
+                TextField(L("Name", "名稱"), text: $snippet.name, prompt: Text(L("Optional", "選填")))
                 GroupField(scope: .snippets, path: $snippet.group)
-                Section("指令") {
+                Section(L("Command", "指令")) {
                     TextEditor(text: $snippet.command).font(.body.monospaced()).frame(minHeight: 130)
                         .scrollContentBackground(.hidden).autocorrectionDisabled()
                 }
             }.formStyle(.grouped)
-            Text("片段以明文儲存,請不要放密碼或 token。").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+            Text(L("Snippets are stored as plain text. Do not put passwords or tokens in them.", "片段以明文儲存,請不要放密碼或 token。")).font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
             Divider()
             HStack {
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存") { state.upsert(snippet); dismiss() }
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Save", "儲存")) { state.upsert(snippet); dismiss() }
                     .keyboardShortcut(.defaultAction).disabled(snippet.command.trimmed.isEmpty)
             }.padding(14)
         }
@@ -146,19 +146,19 @@ private struct ForwardList: View {
 
     var body: some View {
         if state.forwards.isEmpty {
-            PanelEmpty(text: "把遠端的服務接到這台電腦,\n例如資料庫或內部網頁。")
+            PanelEmpty(text: L("Reach remote services from this Mac,\nsuch as a database or an internal website.", "把遠端的服務接到這台電腦,\n例如資料庫或內部網頁。"))
         } else {
             List(state.forwards) { f in
                 ForwardRow(forward: f, session: state.tunnels[f.id]).contextMenu {
-                    Button("編輯…") { state.editingForward = f }
-                    Button("刪除…", role: .destructive) { deleting = f }
+                    Button(L("Edit…", "編輯…")) { state.editingForward = f }
+                    Button(L("Delete…", "刪除…"), role: .destructive) { deleting = f }
                 }
             }
-            .confirmationDialog("刪除「\(deleting?.displayName ?? "")」?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                Button("刪除", role: .destructive) { if let f = deleting { state.delete(f) } }
-            } message: { Text("如果正在轉發,會一併停止。") }
+            .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button(L("Delete", "刪除"), role: .destructive) { if let f = deleting { state.delete(f) } }
+            } message: { Text(L("If it is running, it will be stopped.", "如果正在轉發,會一併停止。")) }
         }
-        PanelFooter(title: "新增轉發") { state.editingForward = Forward() }
+        PanelFooter(title: L("New Forward", "新增轉發")) { state.editingForward = Forward() }
     }
 }
 
@@ -174,7 +174,7 @@ struct ForwardRow: View {
                 if !forward.name.trimmed.isEmpty {
                     Text(forward.summary).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text("經由 " + (state.host(for: forward)?.displayName ?? "(主機已刪除)")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(L("Via ", "經由 ") + (state.host(for: forward)?.displayName ?? L("(host deleted)", "(主機已刪除)"))).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 if let session { ForwardStatus(session: session) { state.shownTunnel = session } }
             }
             Spacer(minLength: 0)
@@ -192,7 +192,7 @@ private struct ForwardStatus: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text).lineLimit(3)
-            Button("顯示終端", action: show).buttonStyle(.link)
+            Button(L("Show Terminal", "顯示終端"), action: show).buttonStyle(.link)
         }.font(.caption)
     }
 
@@ -200,7 +200,7 @@ private struct ForwardStatus: View {
     private var text: String {
         if case .waiting(let reason) = session.state { return reason }
         if case .ended(let reason) = session.state { return session.lastOutput.isEmpty ? reason : session.lastOutput }
-        return session.forwardIsUp ? "轉發中" : "連線中,可能需要輸入"
+        return session.forwardIsUp ? L("Forwarding", "轉發中") : L("Connecting, may need input", "連線中,可能需要輸入")
     }
 }
 
@@ -215,7 +215,7 @@ private struct ForwardToggle: View {
 
     private var start: some View {
         Button { state.start(forward) } label: { Image(systemName: "play.fill") }
-            .buttonStyle(.borderless).help("開始轉發").accessibilityLabel("開始轉發")
+            .buttonStyle(.borderless).help(L("Start Forwarding", "開始轉發")).accessibilityLabel(L("Start Forwarding", "開始轉發"))
     }
 
     private struct Live: View {
@@ -225,10 +225,10 @@ private struct ForwardToggle: View {
         var body: some View {
             if session.isLive {
                 Button { state.stop(forward) } label: { Image(systemName: "stop.fill") }
-                    .buttonStyle(.borderless).help("停止轉發").accessibilityLabel("停止轉發")
+                    .buttonStyle(.borderless).help(L("Stop Forwarding", "停止轉發")).accessibilityLabel(L("Stop Forwarding", "停止轉發"))
             } else {
                 Button { state.start(forward) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("重新開始").accessibilityLabel("重新開始")
+                    .buttonStyle(.borderless).help(L("Restart", "重新開始")).accessibilityLabel(L("Restart", "重新開始"))
             }
         }
     }
@@ -246,7 +246,7 @@ struct TunnelTerminal: View {
             HStack {
                 Text(session.title).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
-                Button("完成") { dismiss() }.help("⌘W")
+                Button(L("Done", "完成")) { dismiss() }.help("⌘W")
             }.padding(12)
         }
         .frame(width: 680, height: 380)
@@ -261,7 +261,7 @@ struct ForwardEditor: View {
 
     private var resolved: Result<Launch, Error> {
         Result {
-            guard let host = state.host(for: forward) else { throw LaunchError("請選擇要經由哪一台主機") }
+            guard let host = state.host(for: forward) else { throw LaunchError(L("Choose the host to go through", "請選擇要經由哪一台主機")) }
             return try Launch.resolve(host, shell: ShellEnvironment.shared.shell, forward: forward)
         }
     }
@@ -271,25 +271,25 @@ struct ForwardEditor: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    Picker("方向", selection: $forward.kind) { ForEach(ForwardKind.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
-                    TextField("名稱", text: $forward.name, prompt: Text("選填"))
-                    Picker("經由主機", selection: $forward.host) {
-                        Text("請選擇").tag(HostRef?.none)
+                    Picker(L("Direction", "方向"), selection: $forward.kind) { ForEach(ForwardKind.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                    TextField(L("Name", "名稱"), text: $forward.name, prompt: Text(L("Optional", "選填")))
+                    Picker(L("Via Host", "經由主機"), selection: $forward.host) {
+                        Text(L("Choose…", "請選擇")).tag(HostRef?.none)
                         ForEach(state.forwardableHosts, id: \.ref) { Text($0.name).tag(HostRef?.some($0.ref)) }
                     }
                 } footer: { Text(forward.kind.explanation).foregroundStyle(.secondary) }
-                Section(forward.kind == .remote ? "在遠端監聽" : "在這台電腦監聽") {
-                    TextField("連接埠", text: $forward.listenPort, prompt: Text("5432"))
-                    TextField("監聽位址", text: $forward.bindAddress, prompt: Text("localhost"))
+                Section(forward.kind == .remote ? L("Listen on the Remote Host", "在遠端監聽") : L("Listen on This Mac", "在這台電腦監聽")) {
+                    TextField(L("Port", "連接埠"), text: $forward.listenPort, prompt: Text("5432"))
+                    TextField(L("Listen Address", "監聽位址"), text: $forward.bindAddress, prompt: Text("localhost"))
                     if forward.isExposed {
-                        Label("網路上的其他機器也能連到這個連接埠。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(L("Other machines on the network can also reach this port.", "網路上的其他機器也能連到這個連接埠。"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 }
-                Section { Toggle("斷線後自動重連", isOn: $forward.autoReconnect) }
+                Section { Toggle(L("Reconnect Automatically", "斷線後自動重連"), isOn: $forward.autoReconnect) }
                 if forward.kind != .dynamic {
-                    Section(forward.kind == .remote ? "目標(從這台電腦看)" : "目標(從遠端主機看)") {
-                        TextField("主機", text: $forward.targetHost, prompt: Text("localhost"))
-                        TextField("連接埠", text: $forward.targetPort, prompt: Text("5432"))
+                    Section(forward.kind == .remote ? L("Target (as seen from this Mac)", "目標(從這台電腦看)") : L("Target (as seen from the remote host)", "目標(從遠端主機看)")) {
+                        TextField(L("Host", "主機"), text: $forward.targetHost, prompt: Text("localhost"))
+                        TextField(L("Port", "連接埠"), text: $forward.targetPort, prompt: Text("5432"))
                     }
                 }
             }.formStyle(.grouped)
@@ -297,9 +297,9 @@ struct ForwardEditor: View {
             HStack {
                 if case .failure(let e) = resolved { Text(e.localizedDescription).font(.callout).foregroundStyle(.secondary) }
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存") { state.upsert(forward); dismiss() }.disabled(!isValid)
-                Button("儲存並開始") { state.upsert(forward); state.start(forward); dismiss() }
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Save", "儲存")) { state.upsert(forward); dismiss() }.disabled(!isValid)
+                Button(L("Save and Start", "儲存並開始")) { state.upsert(forward); state.start(forward); dismiss() }
                     .keyboardShortcut(.defaultAction).disabled(!isValid)
             }.padding(14)
         }

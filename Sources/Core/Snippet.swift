@@ -17,7 +17,7 @@ struct Snippet: Codable, Identifiable, Equatable {
         group = try c.decodeIfPresent(String.self, forKey: .group) ?? ""
     }
 
-    var displayName: String { name.trimmed.isEmpty ? (command.split(separator: "\n").first.map(String.init) ?? "未命名") : name }
+    var displayName: String { name.trimmed.isEmpty ? (command.split(separator: "\n").first.map(String.init) ?? L("Untitled", "未命名")) : name }
 
     func matches(_ query: String) -> Bool {
         query.split(separator: " ").allSatisfy { (name + " " + group + " " + command).localizedCaseInsensitiveContains($0) }

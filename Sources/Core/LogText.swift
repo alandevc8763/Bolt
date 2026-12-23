@@ -102,7 +102,7 @@ struct LogText {
             if modes.contains(where: { ["47", "1047", "1049"].contains($0) }) {
                 if final == 0x68, !fullScreen {
                     if let rest = finish() { lines.append(rest) }
-                    lines.append("[全螢幕程式,內容略過]")
+                    lines.append(L("[full-screen program, output skipped]", "[全螢幕程式,內容略過]"))
                     fullScreen = true
                 } else if final == 0x6C, fullScreen { fullScreen = false; clearLine() }
             }

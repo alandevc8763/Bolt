@@ -63,14 +63,14 @@ struct GroupTree: Equatable {
 
     static func validName(_ name: String) throws -> String {
         let n = name.trimmed
-        guard !n.isEmpty else { throw LaunchError("請輸入群組名稱") }
-        guard !n.contains("/") else { throw LaunchError("群組名稱不能包含「/」") }
+        guard !n.isEmpty else { throw LaunchError(L("Enter a group name", "請輸入群組名稱")) }
+        guard !n.contains("/") else { throw LaunchError(L("Group names cannot contain “/”", "群組名稱不能包含「/」")) }
         return n
     }
 
     mutating func create(_ name: String, in parent: String) throws -> String {
         let path = Self.join(parent, try Self.validName(name))
-        guard !has(path) else { throw LaunchError("這裡已經有「\(Self.name(path))」群組") }
+        guard !has(path) else { throw LaunchError(L("There is already a group named “\(Self.name(path))” here", "這裡已經有「\(Self.name(path))」群組")) }
         insert(path)
         return path
     }
@@ -78,8 +78,8 @@ struct GroupTree: Equatable {
     /// Renames a group or moves it elsewhere, with everything inside.
     mutating func move(_ old: String, to new: String) throws {
         guard old != new else { return }
-        guard !Self.contains(old, new) else { throw LaunchError("不能把群組移到它自己裡面") }
-        guard !has(new) else { throw LaunchError("那裡已經有「\(Self.name(new))」群組") }
+        guard !Self.contains(old, new) else { throw LaunchError(L("A group cannot be moved into itself", "不能把群組移到它自己裡面")) }
+        guard !has(new) else { throw LaunchError(L("There is already a group named “\(Self.name(new))” there", "那裡已經有「\(Self.name(new))」群組")) }
         replace(old, with: new)
     }
 
