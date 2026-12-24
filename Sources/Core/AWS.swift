@@ -1,12 +1,15 @@
 import Foundation
 
 extension Host {
-    /// What "Save as Host…" starts from: fields where the command can be taken apart.
-    static func saved(from line: String) -> Host { GCloud.host(fromCommand: line) ?? typed(line) }
+    /// What a new host starts from: the kind of connection is recognized, and the fields are filled in
+    /// where the command can be taken apart.
+    static func saved(from line: String) -> Host { GCloud.host(fromCommand: line) ?? SSHCommand.host(fromCommand: line) ?? typed(line) }
 
     /// A host for a command line the user typed or pasted.
     static func typed(_ line: String) -> Host {
         if let h = AWS.host(fromCommand: line) { return h }
+        // Just an address is not a command.
+        if !line.trimmed.contains(" "), let h = SSHCommand.host(fromCommand: line) { return h }
         var h = Host(name: "", kind: .command)
         h.command = line
         return h

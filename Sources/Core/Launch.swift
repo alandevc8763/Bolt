@@ -113,13 +113,29 @@ struct Launch: Hashable {
         return out
     }
 
+    /// The same connection, but it only logs in: no shell, no command, no forwards.
+    static func login(_ host: Host) throws -> Launch {
+        let flags = ["-N", "-T", "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=20",
+                     // A shared connection that is already open would prove nothing.
+                     "-o", "ControlMaster=no", "-o", "ControlPath=none",
+                     "-o", "PermitLocalCommand=yes", "-o", "LocalCommand=echo " + ConnectionProbe.marker]
+        let launch = try background(host, flags: flags, tail: [], allowsCommand: true, unsupported: ConnectionProbe.unsupported)
+        // With -f, ssh would stay behind in the background.
+        guard !launch.args.contains(where: { $0.range(of: "^-[46AaCGgKkMNnqsTtVvXxYy]*f", options: .regularExpression) != nil }) else { throw LaunchError(ConnectionProbe.unsupported) }
+        return launch
+    }
+
     private static func files(_ host: Host, scp command: String?) throws -> Launch {
         // First, because ssh keeps the first value it sees. With -s in front, a remote command
         // hidden in the user's arguments becomes an unknown subsystem name and is never run.
         // scp has no such protection, so there such arguments are refused.
         let flags = ["-T", "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
                      "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"] + (command == nil ? ["-s"] : [])
-        let tail = command ?? "sftp"
+        return try background(host, flags: flags, tail: [command ?? "sftp"], allowsCommand: command == nil, unsupported: unsupported)
+    }
+
+    /// Adds flags in front of the user's own ssh arguments, and `tail` after them.
+    private static func background(_ host: Host, flags: [String], tail: [String], allowsCommand: Bool, unsupported: String) throws -> Launch {
         var host = host
         host.remoteCommand = ""
         var launch: Launch
@@ -136,8 +152,8 @@ struct Launch: Hashable {
         }
         switch (launch.program as NSString).lastPathComponent {
         case "ssh":
-            guard command == nil || sshOperands(launch.args).count == 1 else { throw LaunchError(unsupported) }
-            launch.args = flags + launch.args + [tail]
+            guard allowsCommand || sshOperands(launch.args).count == 1 else { throw LaunchError(unsupported) }
+            launch.args = flags + launch.args + tail
         case "gcloud":
             let separator = launch.args.firstIndex(of: "--") ?? launch.args.count
             let own = launch.args[..<separator], ssh = launch.args[separator...].dropFirst()
@@ -145,8 +161,8 @@ struct Launch: Hashable {
                   !own.contains(where: { $0.hasPrefix("--command") || $0 == "--dry-run" || $0 == "--container" || $0.hasPrefix("--container=") }) else {
                 throw LaunchError(unsupported)
             }
-            guard command == nil || sshOperands(ssh).isEmpty else { throw LaunchError(unsupported) }
-            launch.args = own + ["--"] + flags + ssh + [tail]
+            guard allowsCommand || sshOperands(ssh).isEmpty else { throw LaunchError(unsupported) }
+            launch.args = own + ["--"] + flags + ssh + tail
         default: throw LaunchError(unsupported)
         }
         return launch

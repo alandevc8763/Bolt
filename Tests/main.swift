@@ -135,6 +135,30 @@ check(["gcloud compute ssh vm --command=ls", "gcloud compute ssh vm --command ls
        "gcloud compute ssh vm --new-option x", "gcloud compute ssh vm --dry-run", "gcloud compute ssh vm --tunnel-through-iap --internal-ip", "gcloud beta compute ssh vm", "gcloud compute scp a vm:b", "ssh vm"].allSatisfy { gc($0) == nil }, "anything else stays a command")
 check(Host.saved(from: "gcloud compute ssh vm -- top").command == "gcloud compute ssh vm -- top" && Host.saved(from: "gcloud compute ssh vm").kind == .gcloud && Host.typed("gcloud compute ssh vm").kind == .command && Host.saved(from: "aws ssm start-session --target i-1").kind == .aws, "saving takes commands apart, running does not")
 
+// Pasted ssh commands
+func sc(_ s: String) -> Host? { SSHCommand.host(fromCommand: s) }
+func scArgs(_ s: String) -> [String]? { sc(s).flatMap { try? Launch.resolve($0, shell: "").args } }
+let pastedSSH = sc(#"ssh -i "~/k.pem" -p 2222 ubuntu@203.0.113.9"#)
+check(pastedSSH?.kind == .ssh && pastedSSH?.address == "203.0.113.9" && pastedSSH?.user == "ubuntu" && pastedSSH?.port == "2222" && pastedSSH?.identityFile == "~/k.pem" && pastedSSH?.sshArgs == "", "ssh command becomes fields")
+check(scArgs("ssh vm -At -p2222 -J b@j -o 'A=b c' -L 80:x:80 -l me") == ["-p", "2222", "-J", "b@j", "-At", "-o", "A=b c", "-L", "80:x:80", "--", "me@vm"], "ssh options are kept")
+check(sc("me@vm.example")?.user == "me" && sc("10.0.0.5")?.address == "10.0.0.5" && Host.typed("me@vm").kind == .ssh && Host.typed("ssh vm").kind == .command, "a bare address is an ssh host")
+check(["ssh vm uptime", "ssh -t vm 'sudo su -'", "ssh", "ssh -N vm", "ssh -fN vm", "ssh vm; ls", "ssh $H", "ssh ssh://a@b:2", "ssh -p x vm", "ssh -l a b@vm", "ssh -p", "htop", "vm", "10.0.0", "mosh a@b"].allSatisfy { sc($0) == nil }, "other ssh commands stay commands")
+check(Host.saved(from: "ssh me@vm").kind == .ssh && Host.saved(from: "ssh vm top").kind == .command && Host.saved(from: "docker exec -it a sh").kind == .command, "pasted commands are recognized")
+
+// Connection test
+func probe(_ s: String) -> ConnectionProbe? { try? ConnectionProbe(.saved(from: s)) }
+func probeArgs(_ s: String) -> [String]? { if case .ssh(let l)? = probe(s) { return l.args } else { return nil } }
+check(probeArgs("ssh me@vm")?.first == "-N" && probeArgs("ssh me@vm")?.suffix(2) == ["--", "me@vm"], "an ssh test only logs in")
+check(probeArgs("gcloud compute ssh vm --zone=z --tunnel-through-iap -- -A").map { $0.prefix(5) == ["compute", "ssh", "vm", "--zone=z", "--tunnel-through-iap"] && $0[5] == "--" && $0[6] == "-N" && $0.last == "-A" } == true, "a gcloud test only logs in")
+var probeWithCommand = Host.saved(from: "ssh vm"); probeWithCommand.remoteCommand = "reboot"
+if case .ssh(let l)? = try? ConnectionProbe(probeWithCommand) { check(!l.args.contains("reboot") && !l.args.contains("-t"), "a test runs no command") } else { check(false, "a test runs no command") }
+check(["gcloud compute ssh vm --command=reboot", "docker exec -it a sh", "ssh -f vm sleep 9", "ssh vm; ls", "aws ssm start-session --target i-1 --document-name D"].allSatisfy { probe($0) == nil }, "commands that would do something are not tested")
+if case .aws(let l)? = probe("aws ssm start-session --target i-1 --region r --profile p") { check(l.args == ["ssm", "start-session", "--target", "i-1", "--region", "r", "--profile", "p"], "aws test") } else { check(false, "aws test") }
+check(ConnectionProbe.session("\r\nStarting session with SessionId: me-1\r\n", codes: 0) == .waiting && ConnectionProbe.session("\r\nStarting session with SessionId: me-1\r\n\u{1b}[?2004hsh-4.2$ ", codes: 0) == .ready
+    && ConnectionProbe.session("Starting session with SessionId: me-1\nCannot perform start session: EOF\n", codes: 0) == .waiting, "an aws session counts once its shell answers")
+check(ConnectionProbe.session("Enter MFA code for arn:x: ", codes: 0) == .needsCode("Enter MFA code for arn:x:") && ConnectionProbe.session("Enter MFA code for arn:x: ", codes: 1) == .waiting, "MFA codes are asked for once")
+check(ConnectionProbe.explain("ssh: connect to host x port 22: Connection refused\n\nRecommendation: To check for possible causes of SSH\nfoo\nERROR: (gcloud.compute.ssh) [/usr/bin/ssh] exited with return code [255].").hasSuffix("ssh: connect to host x port 22: Connection refused"), "errors show what ssh said")
+
 // Terminal reconnect
 func ends(_ out: String, _ code: Int32? = 255, _ t: TerminalReconnect.Transport = .ssh, typed: Bool = true, lasted: Double = 99) -> TerminalReconnect.Decision {
     var r = TerminalReconnect(); return r.next(t, exitCode: code, output: out, typed: typed, lasted: lasted)

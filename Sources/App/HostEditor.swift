@@ -6,8 +6,10 @@ struct HostEditor: View {
     @State var host: Host
     @State private var tagText = ""
     @State private var devices = SerialSettings.devices()
+    @StateObject private var test = ConnectionTest()
 
     private var resolved: Result<Launch, Error> { Result { try Launch.resolve(host, shell: ShellEnvironment.shared.shell).keepingAlive(host, sshConfig: host.reconnects(byDefault: Session.reconnectsTerminals) ? SSHConfig.text : nil) } }
+    private var probe: Result<ConnectionProbe, Error> { Result { try ConnectionProbe(host) } }
     private var isValid: Bool { if case .success = resolved { return true } else { return false } }
 
     var body: some View {
@@ -77,16 +79,24 @@ struct HostEditor: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 12)
+            if case .failed(let reason) = test.state {
+                Label(reason, systemImage: "xmark.circle.fill").foregroundStyle(.red).font(.callout).textSelection(.enabled).lineLimit(5).help(reason)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
+            }
             HStack {
+                ConnectionTestButton(test: test, host: host, probe: probe)
                 Spacer()
                 Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L("Save", "儲存")) { save(); dismiss() }.disabled(!isValid)
-                Button(L("Save and Connect", "儲存並連線")) { save(); dismiss(); state.open(host) }
+                Button(L("Save", "儲存")) { save(); dismiss() }
                     .keyboardShortcut(.defaultAction).disabled(!isValid)
             }.padding(14)
         }
         .frame(width: 560, height: 640)
         .onAppear { tagText = host.tags.joined(separator: ", ") }
+        .onDisappear { test.cancel() }
+        // A result only holds for the settings it was made with.
+        .onChange(of: try? probe.get()) { test.cancel() }
+        .onChange(of: host.identity) { test.cancel() }
     }
 
     private func save() {

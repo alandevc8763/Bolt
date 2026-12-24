@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.start()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { AppState.shared.closeAll() }
+    func applicationWillTerminate(_ notification: Notification) { ConnectionTest.current?.cancel(); AppState.shared.closeAll() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

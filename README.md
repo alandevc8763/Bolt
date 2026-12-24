@@ -18,7 +18,7 @@
 - **Any connection**: SSH, `gcloud compute ssh`, AWS SSM, Telnet, serial ports, TN3270, or any command that works in a terminal
 - **Your SSH config, unchanged**: Hosts in `~/.ssh/config` appear by themselves, and `ProxyCommand`, `Match` and agents keep working
 - **Groups and tags**: Nested groups, tags across groups, and import from Google Cloud and AWS
-- **Tabs, splits and ⌘K**: Paste a command, or find a host, snippet or script
+- **Tabs, splits and ⌘K**: Paste a connection command to add a host, or find a host, snippet or script
 - **Files and forwarding**: SFTP that also works through IAP, with resume, editing and copying between hosts, and terminals and port forwards that reconnect by themselves
 - **Many hosts at once**: workspaces, typing in all panes, and colors to tell production from test
 - **Automation**: Snippets, and Python, shell or JavaScript scripts that wait for output and reply
@@ -52,7 +52,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 **Then try**
 
 ```text
-⌘K   gcloud compute ssh my-vm --tunnel-through-iap     paste a command and press Enter
+⌘K   gcloud compute ssh my-vm --tunnel-through-iap     paste, press Enter, test and save
 ⌘N   add a host          ⌘D    split the terminal
 ⌘⇧K  back to the vault   ⌘⇧E   browse files on the host
 ```
@@ -63,7 +63,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 A specific version, another folder, or messages in Traditional Chinese:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.6.1
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.7.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```

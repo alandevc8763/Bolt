@@ -90,8 +90,9 @@ extension AppState {
         }
     }
 
-    func newHost() {
-        var h = Host()
+    /// Starts from a pasted command, if there is one.
+    func newHost(from line: String? = nil) {
+        var h = line.map(Host.saved) ?? Host()
         if showsVault, section == .hosts { h.group = hostGroup }
         editing = h
     }

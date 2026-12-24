@@ -345,7 +345,7 @@ private struct HostsPage: View {
                     .textFieldStyle(.plain).focused($searching)
                     .onSubmit { connect(q, shown) }
                     .onKeyPress(.escape) { query = ""; return .handled }
-                Button(L("Connect", "連線")) { connect(q, shown) }.disabled(!canConnect(q, shown))
+                Button(shown.isEmpty && isCommand(q) ? L("New Host…", "新增主機…") : L("Connect", "連線")) { connect(q, shown) }.disabled(!canConnect(q, shown))
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
@@ -376,7 +376,7 @@ private struct HostsPage: View {
                     if !shown.isEmpty {
                         CardGrid(title: L("Hosts", "主機")) { ForEach(shown) { card($0, showsGroup: filtering) } }
                     } else if filtering {
-                        Text(isCommand(q) ? L("Press Enter to run this command", "按 Enter 執行這條指令") : L("No matching hosts", "找不到符合的主機")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        Text(isCommand(q) ? L("Press Enter to add this as a host", "按 Enter 新增成主機") : L("No matching hosts", "找不到符合的主機")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
                     } else if groups.isEmpty {
                         Text(state.hostGroup.isEmpty ? L("Add a host, import from the cloud,\nor paste a connection command above.", "新增主機、從雲端匯入,\n或在上方直接貼上連線指令。") : L("This group is empty.\nDrag hosts onto it, or right-click a host and choose Move to Group.", "這個群組還是空的。\n把主機拖到群組上,或在主機上按右鍵選「移到群組」。"))
                             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
@@ -395,14 +395,14 @@ private struct HostsPage: View {
         } message: { Text(L("This only removes the settings in Bolt. Remote machines are not affected.", "只會移除 Bolt 裡的設定,不影響遠端機器。")) }
     }
 
-    private func isCommand(_ q: String) -> Bool { q.contains(" ") }
+    private func isCommand(_ q: String) -> Bool { q.contains(" ") || Host.saved(from: q).kind != .command }
     /// Enter must never guess between several machines.
     private func canConnect(_ q: String, _ shown: [VaultHost]) -> Bool { !q.isEmpty && (shown.count == 1 || (shown.isEmpty && isCommand(q))) }
 
     private func connect(_ q: String, _ shown: [VaultHost]) {
         guard canConnect(q, shown) else { return }
         query = ""
-        state.open(shown.first?.host ?? .typed(q))
+        if let h = shown.first?.host { state.open(h) } else { state.newHost(from: q) }
     }
 
     private func card(_ v: VaultHost, showsGroup: Bool) -> some View {

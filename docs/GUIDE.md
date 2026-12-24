@@ -15,7 +15,14 @@
 | Custom command | Any command, run in your login shell, so aliases and functions work |
 | Local terminal | Your login shell |
 
-Pasting a command into ⌘K and pressing Enter only connects; nothing is saved. With "Save as Host…", `gcloud compute ssh …` and `aws ssm start-session …` are taken apart into the matching fields, and are saved when you click Save. A `gcloud` command with a remote command, variables or options Bolt does not know is kept whole as a custom command.
+Paste a command into ⌘K or the search bar of the vault and press Enter to open New Host. Bolt recognizes `gcloud compute ssh …`, `aws ssm start-session …`, `ssh …` and `user@host`, and fills in the matching fields; nothing is saved until you click Save. A command with a remote command, variables or options Bolt does not know is kept whole as a custom command. To connect just once, choose "Connect Without Saving" in ⌘K.
+
+"Test Connection" at the bottom left really logs in and disconnects again. It shows a green OK, or the reason it failed.
+
+- SSH and gcloud only log in: no shell is opened and "Run After Login" is not run. As with any first connection, `gcloud` may add your SSH public key to the project or VM.
+- AWS SSM opens a session, waits for the shell to answer, and sends `exit`.
+- Telnet and mainframe tests only check that the port answers; serial tests only check that the device opens.
+- Other custom commands cannot be tested without running them.
 
 You can also start a connection from the command line: `open -n -a /Applications/Bolt.app --args --exec "gcloud compute ssh my-vm"`
 
@@ -23,7 +30,7 @@ You can also start a connection from the command line: `open -n -a /Applications
 
 | Keys | Action |
 |---|---|
-| ⌘K | Search hosts, or type a command to run |
+| ⌘K | Search hosts, or paste a connection command to add one |
 | ⌘T / ⌘N | Local terminal / new host |
 | ⌘D / ⌘⇧D | Split right / down, using the same host |
 | ⌥⌘I | Type in all panes |
@@ -155,7 +162,7 @@ Lists the host keys in `~/.ssh/known_hosts` and `google_compute_known_hosts`. Yo
 
 Needs the [AWS CLI](https://aws.amazon.com/cli/) and the Session Manager plugin (`brew install --cask session-manager-plugin`).
 
-- Paste `aws ssm start-session --target i-… --region … --profile …` into ⌘K to connect. "Save as Host…" fills in the fields.
+- Paste `aws ssm start-session --target i-… --region … --profile …` into ⌘K and press Enter to fill in the fields.
 - File → Import from AWS… lists instances managed by Systems Manager and needs `ssm:DescribeInstanceInformation`. With `ec2:DescribeInstances`, their Name tags are shown.
 - Forwards can go to the instance itself or to another host it can reach, such as RDS. They reconnect after an idle timeout.
 - Sessions start in `sh`. For bash, put `bash -l` in "Run After Login".

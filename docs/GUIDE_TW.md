@@ -15,7 +15,14 @@
 | 自訂指令 | 任意指令,用你的登入 shell 執行,alias 和 function 都可用 |
 | 本機終端 | 登入 shell |
 
-在 ⌘K 貼上指令後按 Enter 只會連線,不會留下設定。選「存成主機…」時,`gcloud compute ssh …` 和 `aws ssm start-session …` 會自動拆成對應的欄位,按「儲存」才會存下來。含有遠端指令、變數或 Bolt 不認得的參數時,`gcloud` 指令會整條存成「自訂指令」。
+在 ⌘K 或主機庫的搜尋列貼上指令後按 Enter,會開啟「新增主機」。Bolt 會辨識 `gcloud compute ssh …`、`aws ssm start-session …`、`ssh …` 和 `user@host`,並填好對應的欄位,按「儲存」才會存下來。含有遠端指令、變數或 Bolt 不認得的參數時,會整條存成「自訂指令」。只想連一次的話,在 ⌘K 選「直接連線,不儲存」。
+
+左下角的「測試連線」會實際登入再斷開,成功時顯示綠色的 OK,失敗時顯示原因。
+
+- SSH 和 gcloud 只登入,不開 shell,也不執行「登入後執行」的指令。`gcloud` 第一次連線時可能會把 SSH 公鑰加到專案或 VM,和平常連線一樣。
+- AWS SSM 會開啟一個 session,看到 shell 回應後送出 `exit`。
+- Telnet 和大型主機只確認連接埠有回應,序列埠只確認裝置能開啟。
+- 其他自訂指令要實際執行才知道結果,所以不能測試。
 
 也可以從命令列開啟:`open -n -a "/Applications/Bolt.app" --args --exec "gcloud compute ssh my-vm"`
 
@@ -23,7 +30,7 @@
 
 | 按鍵 | 動作 |
 |---|---|
-| ⌘K | 搜尋主機,或直接輸入指令執行 |
+| ⌘K | 搜尋主機,或貼上連線指令來新增 |
 | ⌘T / ⌘N | 本機終端 / 新增主機 |
 | ⌘D / ⌘⇧D | 向右 / 向下分割(沿用同一台主機) |
 | ⌥⌘I | 同步輸入到所有窗格 |
@@ -158,7 +165,7 @@ JavaScript 若有完全沒呼叫上述函式的無窮迴圈,無法用「停止�
 
 需要 [AWS CLI](https://aws.amazon.com/cli/) 和 Session Manager plugin(`brew install --cask session-manager-plugin`)。
 
-- 在 ⌘K 貼上 `aws ssm start-session --target i-… --region … --profile …` 就能連線;選「存成主機…」會自動填好各欄位。
+- 在 ⌘K 貼上 `aws ssm start-session --target i-… --region … --profile …` 再按 Enter,會自動填好各欄位。
 - 「檔案 → 從 AWS 匯入…」列出 Systems Manager 管理的執行個體,需要 `ssm:DescribeInstanceInformation` 權限。有 `ec2:DescribeInstances` 時會顯示 Name 標籤。
 - 轉發的目標可以是執行個體本身,也可以是它連得到的其他主機,例如 RDS。閒置逾時斷線後會自動重連。
 - 登入後預設是 `sh`,想用 bash 就在「登入後執行」填 `bash -l`。

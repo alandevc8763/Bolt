@@ -22,7 +22,7 @@ final class SFTPConnection {
     /// `ask` runs on a background thread; nil cancels the connection. `onEnd` runs on the main
     /// queue with the reason, or nil after `close()`.
     init(_ launch: Launch, program: String, helper: URL, environment: [String: String],
-         ask: @escaping (Question) -> String?, onEnd: @escaping (String?) -> Void) throws {
+         ask: @escaping (Question) -> String?, explain: @escaping (String) -> String = { SFTPConnection.reason($0) }, onEnd: @escaping (String?) -> Void) throws {
         var cancel: (() -> Void)?
         server = try RequestServer { request in
             guard let prompt = request?["prompt"] as? String else { return [:] }
@@ -69,7 +69,7 @@ final class SFTPConnection {
             kill(-pid, SIGTERM) // a proxy that outlived ssh
             waitpid(pid, &status, 0)
             server.close()
-            DispatchQueue.main.async { onEnd(byUser ? nil : Self.reason(text)) }
+            DispatchQueue.main.async { onEnd(byUser ? nil : explain(text)) }
         }
     }
 
@@ -86,10 +86,12 @@ final class SFTPConnection {
     }
 
     /// The useful part of what ssh and gcloud printed.
-    static func reason(_ text: String) -> String {
+    static func reason(_ text: String, otherwise fallback: String = L("The SFTP connection was lost", "SFTP 連線已中斷")) -> String {
+        // gcloud's own advice would push out what ssh said.
+        let text = text.components(separatedBy: "\nRecommendation: To check for possible causes")[0]
         if text.contains("subsystem request failed") { return L("SFTP is not enabled on this server", "這台伺服器沒有開啟 SFTP") }
         let noise = ["exited with return code", "NumPy", "numpy", "increase the performance of the tunnel", "Connection closed by UNKNOWN"]
         let lines = text.components(separatedBy: .newlines).map(\.trimmed).filter { l in !l.isEmpty && !noise.contains { l.contains($0) } }
-        return lines.isEmpty ? L("The SFTP connection was lost", "SFTP 連線已中斷") : lines.suffix(3).joined(separator: "\n")
+        return lines.isEmpty ? fallback : lines.suffix(3).joined(separator: "\n")
     }
 }
