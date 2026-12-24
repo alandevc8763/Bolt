@@ -15,6 +15,8 @@
 | 自訂指令 | 任意指令,用你的登入 shell 執行,alias 和 function 都可用 |
 | 本機終端 | 登入 shell |
 
+在 ⌘K 貼上指令後按 Enter 只會連線,不會留下設定。選「存成主機…」時,`gcloud compute ssh …` 和 `aws ssm start-session …` 會自動拆成對應的欄位,按「儲存」才會存下來。含有遠端指令、變數或 Bolt 不認得的參數時,`gcloud` 指令會整條存成「自訂指令」。
+
 也可以從命令列開啟:`open -n -a "/Applications/Bolt.app" --args --exec "gcloud compute ssh my-vm"`
 
 ## 快捷鍵

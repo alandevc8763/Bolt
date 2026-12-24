@@ -124,6 +124,17 @@ check(rp.nextDelay(exitCode: 0, output: "") == nil, "clean exit is final")
 check(rp.nextDelay(exitCode: 255, output: "x: Permission denied (publickey).") == nil, "stops on rejected login")
 check(rp.nextDelay(exitCode: nil, output: "") != nil, "launch failure after working is retried")
 
+// Pasted gcloud commands
+func gc(_ s: String) -> Host? { GCloud.host(fromCommand: s) }
+func gcArgs(_ s: String) -> [String]? { gc(s).flatMap { try? Launch.resolve($0, shell: "").args } }
+let pastedVM = gc(#"gcloud compute ssh --zone "asia-east1-a" "vm-1" --tunnel-through-iap --project "my-project""#)
+check(pastedVM?.kind == .gcloud && pastedVM?.address == "vm-1" && pastedVM?.zone == "asia-east1-a" && pastedVM?.project == "my-project" && pastedVM?.route == .iap && pastedVM?.gcloudArgs == "" && pastedVM?.command == "", "gcloud command becomes fields")
+check(gcArgs("gcloud --account=a@b.c compute ssh me@vm --zone=z --internal-ip --ssh-key-file ~/k --network n -- -A -L '80:my host:80'") == ["compute", "ssh", "me@vm", "--zone=z", "--internal-ip", "--ssh-key-file=" + NSHomeDirectory() + "/k", "--account=a@b.c", "--network=n", "--", "-A", "-L", "80:my host:80"], "nothing is lost")
+check(gc("gcloud compute ssh vm")?.route == .automatic && gc("  /opt/x/bin/gcloud compute ssh vm  ")?.address == "vm", "short forms")
+check(["gcloud compute ssh vm --command=ls", "gcloud compute ssh vm --command ls", "gcloud compute ssh vm -- uptime", "gcloud compute ssh vm -- -t top", "gcloud compute ssh vm; ls", "gcloud compute ssh $VM", "gcloud compute ssh", "gcloud compute ssh vm --zone", "gcloud compute ssh a b",
+       "gcloud compute ssh vm --new-option x", "gcloud compute ssh vm --dry-run", "gcloud compute ssh vm --tunnel-through-iap --internal-ip", "gcloud beta compute ssh vm", "gcloud compute scp a vm:b", "ssh vm"].allSatisfy { gc($0) == nil }, "anything else stays a command")
+check(Host.saved(from: "gcloud compute ssh vm -- top").command == "gcloud compute ssh vm -- top" && Host.saved(from: "gcloud compute ssh vm").kind == .gcloud && Host.typed("gcloud compute ssh vm").kind == .command && Host.saved(from: "aws ssm start-session --target i-1").kind == .aws, "saving takes commands apart, running does not")
+
 // Terminal reconnect
 func ends(_ out: String, _ code: Int32? = 255, _ t: TerminalReconnect.Transport = .ssh, typed: Bool = true, lasted: Double = 99) -> TerminalReconnect.Decision {
     var r = TerminalReconnect(); return r.next(t, exitCode: code, output: out, typed: typed, lasted: lasted)

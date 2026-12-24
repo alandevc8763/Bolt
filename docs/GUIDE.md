@@ -15,6 +15,8 @@
 | Custom command | Any command, run in your login shell, so aliases and functions work |
 | Local terminal | Your login shell |
 
+Pasting a command into ⌘K and pressing Enter only connects; nothing is saved. With "Save as Host…", `gcloud compute ssh …` and `aws ssm start-session …` are taken apart into the matching fields, and are saved when you click Save. A `gcloud` command with a remote command, variables or options Bolt does not know is kept whole as a custom command.
+
 You can also start a connection from the command line: `open -n -a /Applications/Bolt.app --args --exec "gcloud compute ssh my-vm"`
 
 ## Shortcuts

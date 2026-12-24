@@ -1,6 +1,9 @@
 import Foundation
 
 extension Host {
+    /// What "Save as Host…" starts from: fields where the command can be taken apart.
+    static func saved(from line: String) -> Host { GCloud.host(fromCommand: line) ?? typed(line) }
+
     /// A host for a command line the user typed or pasted.
     static func typed(_ line: String) -> Host {
         if let h = AWS.host(fromCommand: line) { return h }

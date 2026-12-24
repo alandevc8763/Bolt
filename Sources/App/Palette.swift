@@ -36,7 +36,7 @@ struct Palette: View {
         if !q.isEmpty {
             let h = Host.typed(q)
             let run = Item(id: "run", title: L("Run \(q)", "執行 \(q)"), detail: L("Run this command in a new tab", "在新分頁執行這條指令"), symbol: "play.fill") { state.open(h) }
-            let save = Item(id: "save", title: L("Save as Host…", "存成主機…"), detail: q, symbol: "plus") { state.editing = h }
+            let save = Item(id: "save", title: L("Save as Host…", "存成主機…"), detail: q, symbol: "plus") { state.editing = .saved(from: q) }
             // Something with arguments is a command, not a search.
             if q.contains(" ") && out.isEmpty { out = [run, save] } else { out += [run, save] }
         }

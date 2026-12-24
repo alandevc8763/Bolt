@@ -45,3 +45,52 @@ enum GCloud {
                                       missing: L("Could not find gcloud. Install the Google Cloud CLI and check that it runs in a terminal.", "找不到 gcloud。請先安裝 Google Cloud CLI,並確認終端機裡可以執行。"))
     }
 }
+
+// MARK: Command lines
+
+extension GCloud {
+    /// Options of `gcloud compute ssh` that are followed by a value; the rest of what Bolt knows takes none.
+    private static let valued: Set<String> = ["--project", "--zone", "--ssh-key-file", "--account", "--billing-project", "--configuration", "--container", "--dest-group",
+        "--impersonate-service-account", "--network", "--region", "--ssh-flag", "--ssh-key-expiration", "--ssh-key-expire-after", "--strict-host-key-checking", "--verbosity"]
+    private static let plain: Set<String> = ["--tunnel-through-iap", "--internal-ip", "--force-key-file-overwrite", "--no-force-key-file-overwrite", "--plain", "--quiet", "-q", "--log-http"]
+
+    /// A host for a pasted "gcloud compute ssh …", or nil if the fields could not express exactly the same.
+    static func host(fromCommand line: String) -> Host? {
+        guard !line.contains(where: { "|;&$`<>()*?{}[]\n".contains($0) }), let words = try? ShellWords.split(line),
+              let program = words.first, (program as NSString).lastPathComponent == "gcloud" else { return nil }
+        let end = words.firstIndex(of: "--") ?? words.count
+        let ssh = Array(words[end...].dropFirst())
+        // A remote command would run again on every connection, so it stays a visible command line.
+        guard Launch.sshOperands(ssh).isEmpty else { return nil }
+        var h = Host(name: "", kind: .gcloud), positional: [String] = [], extra: [String] = []
+        var rest = words[1..<end]
+        while let w = rest.popFirst() {
+            guard w.hasPrefix("-") else { positional.append(w); continue }
+            let parts = w.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init), name = parts[0]
+            if plain.contains(name), parts.count == 1 {
+                switch name {
+                case "--tunnel-through-iap" where h.route != .internalIP: h.route = .iap
+                case "--internal-ip" where h.route != .iap: h.route = .internalIP
+                case "--tunnel-through-iap", "--internal-ip": return nil
+                default: extra.append(w)
+                }
+            } else if valued.contains(name) {
+                guard let value = parts.count == 2 ? parts[1] : rest.popFirst(), !value.isEmpty, parts.count == 2 || !value.hasPrefix("-") else { return nil }
+                switch name {
+                case "--project": h.project = value
+                case "--zone": h.zone = value
+                case "--ssh-key-file": h.identityFile = value
+                default: extra.append(name + "=" + value)
+                }
+            } else { return nil }
+        }
+        guard positional.count == 3, positional.starts(with: ["compute", "ssh"]) else { return nil }
+        let target = positional[2].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard !target.contains("") else { return nil }
+        if target.count == 2 { h.user = target[0] }
+        h.address = target[target.count - 1]
+        h.gcloudArgs = extra.map(ShellWords.quote).joined(separator: " ")
+        h.sshArgs = ssh.map(ShellWords.quote).joined(separator: " ")
+        return h
+    }
+}
