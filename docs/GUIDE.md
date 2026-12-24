@@ -38,6 +38,18 @@ You can also start a connection from the command line: `open -n -a /Applications
 | ⌘⇧B | Send Break (Telnet, serial) |
 | Enter | Reconnect after a connection ended |
 
+## Reconnecting terminals
+
+SSH, gcloud and AWS SSM terminals reconnect after a dropped connection, after 2, 5, 10, 30 and 60 seconds, and at once when the network returns or the Mac wakes. While waiting, Enter reconnects now and Ctrl-C stops.
+
+- **The new connection is a new shell**: running programs and the current folder are not carried over. For that, use `tmux` or `screen` on the server, for example with “Run After Login” set to `tmux attach || tmux`.
+- **Bolt does not reconnect** after you log out (including `exit` and `~.`), when the first connection fails, when the login is refused or the host key does not match, or when a password is needed and nobody answers. After about 15 minutes without success it pauses until the network returns.
+- **SSM idle timeouts** reconnect once. If nothing is typed after that, the next timeout is final.
+- **Work is not repeated**: hosts with a login script, or with a “Run After Login” command that does more than open a shell, do not reconnect unless you turn it on. Pasted commands that contain a remote command never do.
+- **Typing in all panes** turns off when a pane reconnects. Check the panes, then press ⌥⌘I again.
+- **Noticing a drop**: Bolt adds `ServerAliveInterval=30` for saved SSH and gcloud hosts, so a dead connection is noticed within about two minutes. If the host's options or `~/.ssh/config` mention `ServerAlive…`, yours is used. Pasted `ssh` and `gcloud` commands are not changed, so there a silent network loss can take longer to notice.
+- **Turning it off**: Settings → General for all hosts, or the host editor for one.
+
 ## Snippets
 
 ⌘⇧S opens the panel. ▶ runs a snippet in the current terminal; the button next to it inserts the text without pressing Enter. Right-click to send it to every pane of the tab. Snippets can also be searched and run from ⌘K. Snippets with several lines are sent line by line.

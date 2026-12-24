@@ -152,17 +152,17 @@ final class AppState: ObservableObject {
         var wasOnline = true
         network.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
-            if online && !wasOnline { self?.retryForwards() }
+            if online && !wasOnline { self?.retryDropped() }
             wasOnline = online
         }
         network.start(queue: .main)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             // Give the network a moment to come up.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.retryForwards() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.retryDropped() }
         }
     }
 
-    private func retryForwards() { tunnels.values.forEach { $0.retryNow() } }
+    private func retryDropped() { (allSessions + tunnels.values).forEach { $0.retryNow() } }
 
     // MARK: Scripts
 
@@ -565,7 +565,12 @@ final class AppState: ObservableObject {
         s.tint = color(of: host)
         s.view.onTyped = { [weak self, weak s] data in
             guard let self, let s, let tab = self.tabs.first(where: { $0.syncInput && $0.root.sessions.contains { $0 === s } }) else { return }
-            for other in tab.root.sessions where other !== s && other.state == .running { other.view.process.send(data: data) }
+            for other in tab.root.sessions where other !== s && other.state == .running { other.view.process.send(data: data); other.view.hasTyped = true }
+        }
+        // The new shell is in another folder, or asks for a password: typing for all must be chosen again.
+        s.onRestart = { [weak self, weak s] in
+            guard let self, let s, let i = self.tabs.firstIndex(where: { $0.syncInput && $0.root.sessions.contains { $0 === s } }) else { return }
+            self.tabs[i].syncInput = false
         }
         s.onRecordingError = { [weak self] in self?.errorMessage = L("Could not write the session log, so recording has stopped: \($0.localizedDescription)", "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)") }
         if recordNewSessions { s.setRecording(true) }

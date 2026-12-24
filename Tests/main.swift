@@ -124,6 +124,45 @@ check(rp.nextDelay(exitCode: 0, output: "") == nil, "clean exit is final")
 check(rp.nextDelay(exitCode: 255, output: "x: Permission denied (publickey).") == nil, "stops on rejected login")
 check(rp.nextDelay(exitCode: nil, output: "") != nil, "launch failure after working is retried")
 
+// Terminal reconnect
+func ends(_ out: String, _ code: Int32? = 255, _ t: TerminalReconnect.Transport = .ssh, typed: Bool = true, lasted: Double = 99) -> TerminalReconnect.Decision {
+    var r = TerminalReconnect(); return r.next(t, exitCode: code, output: out, typed: typed, lasted: lasted)
+}
+let lostSSH = "$ ls\r\nConnection to 10.0.0.1 closed by remote host.\r\r\nConnection to 10.0.0.1 closed.\r\n"
+let gcloudEnd = "\n\nRecommendation: To check for possible causes of SSH connectivity issues and get\nrecommendations, rerun\n\ngcloud compute ssh x --troubleshoot\n\nERROR: (gcloud.compute.ssh) [/usr/bin/ssh] exited with return code [255].\n"
+check(ends(lostSSH) == .retry(2) && ends(lostSSH + gcloudEnd) == .retry(2), "ssh and gcloud drops reconnect")
+check(ends("$ client_loop: send disconnect: Broken pipe\r\n") == .retry(2) && ends("\u{1b}[?1049h\u{1b}[2J~\u{1b}[?1lTimeout, server 10.0.0.1 not responding.\r\n") == .retry(2), "drops in the middle of a line or in vim")
+check(ends("ls: Permission denied\r\n" + lostSSH) == .retry(2), "earlier output does not matter")
+check(ends("$ exit\r\nlogout\r\nConnection to h closed.\r\n", 0) == .stop && ends("$ exit\r\nlogout\r\nConnection to h closed.\r\n", 1) == .stop, "logging out is final")
+check(ends(lostSSH + "me@outer:~$ exit\r\nlogout\r\nConnection to outer closed.\r\n") == .stop, "a drop of an inner ssh is not ours")
+check(ends("Connection to h closed.\r\n") == .stop && ends("ssh: connect to host h port 22: Connection noServer\r\n") == .stop && ends(lostSSH, 143) == .stop, "~., a first failure and kill are final")
+let idleSSM = "\nStarting session with SessionId: me-1\n$ \n\nSessionId: me-1 : Your session timed out due to inactivity.\n\n"
+check(ends(idleSSM, 0, .aws) == .retry(2) && ends(idleSSM, 0, .aws, typed: false) == .stop, "ssm idle timeout reconnects once, not forever")
+check(ends("\nStarting session with SessionId: me-1\n$ exit\n\nExiting session with sessionId: me-1.\n", 0, .aws) == .stop, "ssm logout is final")
+check(ends("\nStarting session with SessionId: me-1\n$ ", 1, .aws) == .retry(2) && ends("ExpiredTokenException", 254, .aws) == .stop, "ssm failure")
+var treco = TerminalReconnect(); let noServer = "ssh: connect to host h port 22: Connection noServer\r\n"
+func again(_ out: String, _ code: Int32 = 255, typed: Bool = false, lasted: Double = 1) -> TerminalReconnect.Decision { treco.next(.ssh, exitCode: code, output: out, typed: typed, lasted: lasted) }
+_ = again(lostSSH, typed: true, lasted: 99)
+check((0..<5).map { _ in again(noServer) } == [.retry(5), .retry(10), .retry(30), .retry(60), .retry(60)], "failed attempts back off")
+check(again("ERROR: (gcloud.compute.ssh) There was a problem refreshing auth tokens: network unreachable", 1) == .retry(60), "gcloud without network is retried")
+for _ in 0..<13 { _ = again(noServer) }
+check(again(noServer) == .pause && again(noServer) == .pause, "pauses after many attempts")
+treco.conditionsChanged(); check(again(noServer) == .retry(2), "network return starts over")
+check(again(lostSSH) == .retry(5), "hang-up right after login keeps backing off")
+check(again("Permission denied (publickey).") == .stop && again(noServer) == .stop, "rejected login stops for good")
+_ = again(lostSSH, typed: true, lasted: 99); check(again("me@h's password: \r\nConnection closed by 10.0.0.1 port 22\r\n") == .stop, "unanswered password prompt stops")
+_ = again(lostSSH, typed: true, lasted: 99); check(again("$ exit\r\nConnection to h closed.\r\n", 1) == .stop, "logout after a reconnect is final")
+_ = again(lostSSH, typed: true, lasted: 99); check(again("", 1, typed: true) == .stop, "typing means it connected")
+check(["bash -l", "exec zsh", "sudo -i", "sudo -u app bash", "sudo su - app", "tmux new -A -s x", "tmux attach || tmux", "/bin/sh"].allSatisfy(Host.opensShell), "commands that open a shell")
+check(!["./deploy.sh", "bash deploy.sh", "bash -lc x", "sudo reboot", "su -c x", "bash; reboot", "bash || reboot", ""].contains(where: Host.opensShell), "commands that do work")
+func rh(_ kind: HostKind, _ f: (inout Host) -> Void = { _ in }) -> Host { var h = Host(name: "x", kind: kind); h.address = "x"; f(&h); return h }
+check(rh(.ssh).reconnects(byDefault: true) && !rh(.ssh).reconnects(byDefault: false) && !rh(.local).reconnects(byDefault: true) && !rh(.telnet).reconnects(byDefault: true), "which hosts reconnect")
+check(!rh(.ssh) { $0.remoteCommand = "./deploy.sh" }.reconnects(byDefault: true) && rh(.ssh) { $0.remoteCommand = "./deploy.sh"; $0.autoReconnect = true }.reconnects(byDefault: false) && !rh(.aws) { $0.loginScript = "a.py" }.reconnects(byDefault: true), "nothing is repeated unasked")
+check(rh(.command) { $0.command = "gcloud compute ssh vm --tunnel-through-iap" }.reconnects(byDefault: true) && !rh(.command) { $0.command = "ssh h ./deploy.sh" }.reconnects(byDefault: true) && !rh(.command) { $0.command = "ssh h; reboot" }.reconnects(byDefault: true) && !rh(.command) { $0.command = "make" }.reconnects(byDefault: true), "pasted commands")
+func alive(_ h: Host, _ config: String = "") -> [String] { try! Launch.resolve(h, shell: "").keepingAlive(h, sshConfig: config).args }
+check(alive(rh(.ssh)).starts(with: ["-o", "ServerAliveInterval=30"]) && alive(rh(.gcloud)).suffix(5).first == "--" && alive(rh(.gcloud) { $0.sshArgs = "-v" }).suffix(2) == ["ServerAliveCountMax=4", "-v"], "keepalive")
+check(!alive(rh(.ssh), "serveraliveinterval 5").contains("-o") && alive(rh(.ssh) { $0.sshArgs = "-o ServerAliveInterval=0" }).filter { $0 == "-o" }.count == 1, "the user's own keepalive wins")
+
 // Log text
 func log(_ s: String) -> [String] { var t = LogText(); let l = t.feed(Array(s.utf8)); return l + [t.finish()].compactMap { $0 } }
 check(log("\u{1b}[31mred\u{1b}[0m ok\r\nnext") == ["red ok", "next"], "log strips colour")

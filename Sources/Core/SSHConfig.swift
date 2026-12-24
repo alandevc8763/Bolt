@@ -10,7 +10,10 @@ enum SSHConfig {
         var hasProxyCommand = false
     }
 
-    static func load(_ path: String = NSHomeDirectory() + "/.ssh/config") -> [Entry] {
+    static let path = NSHomeDirectory() + "/.ssh/config"
+    static var text: String { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
+
+    static func load(_ path: String = path) -> [Entry] {
         var entries: [Entry] = [], seen = Set<String>()
         parse(path, base: (path as NSString).deletingLastPathComponent, depth: 0, into: &entries)
         return entries.filter { seen.insert($0.alias).inserted }

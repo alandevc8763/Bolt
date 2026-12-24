@@ -155,10 +155,11 @@ struct TabItem: View {
     @ObservedObject var session: Session
     let count: Int, selected: Bool
     let select: () -> Void, close: () -> Void
+    private var isWaiting: Bool { if case .waiting = session.state { return true }; return false }
 
     var body: some View {
         HStack(spacing: 7) {
-            Circle().fill(session.isLive ? UIColor.green : .secondary).frame(width: 6, height: 6)
+            Circle().fill(session.isLive ? UIColor.green : isWaiting ? .orange : .secondary).frame(width: 6, height: 6)
             if session.recorder != nil {
                 Image(systemName: "record.circle").foregroundStyle(.red).help(L("Recording", "正在記錄")).accessibilityLabel(L("Recording", "正在記錄"))
             }
@@ -221,6 +222,15 @@ struct SessionView: View {
                     Spacer(minLength: 4)
                     Button(L("Reconnect ⏎", "重新連線 ⏎")) { session.start(); state.focusTerminal() }
                     Button(L("Close ⌘W", "關閉 ⌘W")) { state.close(session) }
+                }
+                .font(.callout).padding(10).background(.primary.opacity(0.08))
+            } else if case .waiting(let reason) = session.state {
+                HStack {
+                    Image(systemName: "arrow.clockwise").foregroundStyle(.orange)
+                    Text(reason).lineLimit(3)
+                    Spacer(minLength: 4)
+                    Button(L("Reconnect Now ⏎", "立即重連 ⏎")) { session.start(); state.focusTerminal() }
+                    Button(L("Stop", "停止")) { session.stopWaiting(); state.focusTerminal() }
                 }
                 .font(.callout).padding(10).background(.primary.opacity(0.08))
             }

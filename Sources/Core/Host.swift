@@ -89,6 +89,8 @@ struct Host: Codable, Identifiable, Equatable {
     var extraArgs = ""
     /// Script to run each time the session starts.
     var loginScript = ""
+    /// Connect again after a drop; nil follows the general setting.
+    var autoReconnect: Bool?
 
     init() {}
 
@@ -128,6 +130,7 @@ struct Host: Codable, Identifiable, Equatable {
         luName = try s(.luName)
         extraArgs = try s(.extraArgs)
         loginScript = ScriptFolder.normalized(try s(.loginScript))
+        autoReconnect = try? c.decodeIfPresent(Bool.self, forKey: .autoReconnect)
     }
 
     var displayName: String {

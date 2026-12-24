@@ -40,10 +40,17 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             self?.script?.receive(bytes)
         }
         view.onReturnWhenEnded = { [weak self] in self?.start() }
+        view.onInterruptWhenEnded = { [weak self] in self?.stopWaiting() }
         start()
     }
 
-    var isLive: Bool { if case .ended = state { return false } else { return true } }
+    var isLive: Bool {
+        switch state {
+        case .ended: return false
+        case .waiting: return forward != nil // a waiting terminal has no connection to lose
+        default: return true
+        }
+    }
 
     // MARK: Recording
 
@@ -135,15 +142,40 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     func retryNow() {
         guard case .waiting = state else { return }
         reconnect.conditionsChanged()
+        terminalReconnect.conditionsChanged()
         start()
+    }
+
+    private var terminalReconnect = TerminalReconnect()
+    private var startedAt = Date()
+    /// Another shell takes the place of the old one, so what was going on in there is gone.
+    var onRestart: (() -> Void)?
+    /// General setting; hosts can differ.
+    static var reconnectsTerminals: Bool { UserDefaults.standard.object(forKey: "reconnectTerminals") as? Bool ?? true }
+    private var reconnects: Bool { forward == nil && host.reconnects(byDefault: Self.reconnectsTerminals) }
+
+    func stopWaiting() {
+        guard forward == nil, case .waiting = state else { return }
+        retry?.cancel()
+        retry = nil
+        state = .ended(L("Disconnected", "已斷線"))
+        showEnd(L("Automatic reconnect stopped", "已停止自動重連"))
     }
 
     func start() {
         retry?.cancel()
         retry = nil
-        if case .ended = state { recorder?.note(L("Reconnect", "重新連線")) }
+        switch state {
+        case .starting, .running: break
+        case .ended, .waiting:
+            recorder?.note(L("Reconnect", "重新連線"))
+            if forward == nil { let text = L("Connecting…", "正在連線…"); view.feed(text: "\u{1b}[2m\(text)\u{1b}[0m\r\n") }
+            onRestart?()
+        }
         view.resetRecent()
-        view.keepsRecent = forward != nil || host.kind == .aws
+        view.hasTyped = false
+        startedAt = Date()
+        view.keepsRecent = forward != nil || host.kind == .aws || reconnects
         state = .starting
         view.isEnded = false
         view.marker = forward == nil ? nil : host.kind == .aws ? AWS.forwardReady : Forward.readyMarker
@@ -153,7 +185,8 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             guard let self, !self.closed else { return }
             do {
                 if let conflict = self.forward.flatMap(PortCheck.conflict) { throw LaunchError(conflict) }
-                let launch = try Launch.resolve(self.host, shell: ShellEnvironment.shared.shell, forward: self.forward)
+                var launch = try Launch.resolve(self.host, shell: ShellEnvironment.shared.shell, forward: self.forward)
+                launch = launch.keepingAlive(self.host, sshConfig: self.reconnects ? SSHConfig.text : nil)
                 let found = launch.program == Launch.helper
                     ? Bundle.main.url(forAuxiliaryExecutable: Launch.helper)?.path
                     : ShellEnvironment.find(launch.program, in: env)
@@ -229,9 +262,11 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     }
 
     /// Says below the last output, where the user is looking, what can be done now. Not part of the log.
-    private func showEnd(_ reason: String) {
-        let leave = view.terminal.isCurrentBufferAlternate ? "\u{1b}[?1049l" : ""
-        let keys = L("Enter: reconnect · ⌘W: close", "按 Enter 重新連線 · 按 ⌘W 關閉")
+    private func showEnd(_ reason: String, waiting: String? = nil) {
+        // Also undo what a full-screen program had switched on: mouse reports, keypad and paste modes, scroll region.
+        let leave = (view.terminal.isCurrentBufferAlternate ? "\u{1b}[?1049l" : "")
+            + "\u{1b}[?1000;1002;1003;1004;1006;2004;1l\u{1b}>\u{1b}7\u{1b}[r\u{1b}8"
+        let keys = waiting.map { $0 + L(" · Enter: now · Ctrl-C: stop", " · 按 Enter 立即重連 · 按 Ctrl-C 停止") } ?? L("Enter: reconnect · ⌘W: close", "按 Enter 重新連線 · 按 ⌘W 關閉")
         view.feed(text: leave + "\u{1b}[0m\u{1b}[?25h\r\n\u{1b}[33m[\(reason.components(separatedBy: .newlines)[0])]\u{1b}[0m \(keys)\r\n")
     }
 
@@ -241,14 +276,26 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         view.isEnded = true
         forwardIsUp = false
         guard let forward else {
-            let runner = script
+            let runner = script, ended = Date()
             // Let the last output reach the log and script first.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 runner?.sessionEnded()
                 guard let self, !self.isLive else { return }
                 self.recorder?.note(reason)
                 if let hint = self.hint(exitCode) { self.state = .ended(hint) }
-                self.showEnd(reason)
+                guard self.reconnects, let transport = self.host.transport else { self.showEnd(reason); return }
+                switch self.terminalReconnect.next(transport, exitCode: exitCode, output: self.view.recentText, typed: self.view.hasTyped, lasted: ended.timeIntervalSince(self.startedAt)) {
+                case .stop: self.showEnd(reason)
+                case .pause:
+                    let text = L("Could not reconnect. Tries again when the network returns.", "一直連不上,網路恢復時會再試")
+                    self.state = .waiting(text)
+                    self.showEnd(reason, waiting: text)
+                case .retry(let delay):
+                    let seconds = Int(delay)
+                    self.state = .waiting(L("Disconnected, reconnecting in \(seconds) s", "已斷線,\(seconds) 秒後重連"))
+                    self.showEnd(reason, waiting: L("Reconnecting in \(seconds) s", "\(seconds) 秒後自動重連"))
+                    self.scheduleStart(after: delay)
+                }
             }
             return
         }
@@ -262,10 +309,15 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                   let delay = self.reconnect.nextDelay(exitCode: exitCode, output: self.view.recentText,
                                                             cleanExitIsDrop: self.host.kind == .aws) else { return }
             self.state = .waiting(L("Disconnected, reconnecting in \(Int(delay)) s", "已斷線,\(Int(delay)) 秒後重連"))
-            let work = DispatchWorkItem { [weak self] in self?.start() }
-            self.retry = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            self.scheduleStart(after: delay)
         }
+    }
+
+    private func scheduleStart(after delay: TimeInterval) {
+        guard !closed else { return }
+        let work = DispatchWorkItem { [weak self] in self?.start() }
+        retry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func hint(_ exitCode: Int32?) -> String? {
@@ -277,6 +329,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         guard state == .running,
               let text = snippet.input(run: run, bracketedPaste: view.terminal.bracketedPasteMode) else { return false }
         view.sendAutomatically(text)
+        view.hasTyped = true
         return true
     }
 
@@ -335,12 +388,15 @@ extension Session: ScriptTerminal {
 final class BoltTerminalView: LocalProcessTerminalView {
     var isEnded = false
     var onReturnWhenEnded: (() -> Void)?
+    var onInterruptWhenEnded: (() -> Void)?
+    /// The user sent something since the process started.
+    var hasTyped = false
     var onFocus: (() -> Void)?
     /// Text to watch for in the output; reported once.
     var marker: String?
     var onMarker: (() -> Void)?
     var onData: ((ArraySlice<UInt8>) -> Void)?
-    /// The end of the output since the process started; kept for forwards only.
+    /// The end of the output since the process started; kept where a reconnect may follow.
     private var recent: [UInt8] = []
     var keepsRecent = false
     var recentText: String { String(decoding: recent, as: UTF8.self) }
@@ -350,7 +406,7 @@ final class BoltTerminalView: LocalProcessTerminalView {
         super.dataReceived(slice: slice)
         onData?(slice)
         guard keepsRecent else { return }
-        recent = Array((recent + slice).suffix(4096))
+        recent = Array((recent + slice.suffix(4096)).suffix(4096))
         if let marker, recentText.contains(marker) {
             self.marker = nil
             onMarker?()
@@ -359,11 +415,11 @@ final class BoltTerminalView: LocalProcessTerminalView {
 
     override func send(source: TerminalView, data: ArraySlice<UInt8>) {
         guard !isEnded else {
-            if data.first == 13 { onReturnWhenEnded?() }
+            if data.first == 13 { onReturnWhenEnded?() } else if data.first == 3 { onInterruptWhenEnded?() }
             return
         }
         super.send(source: source, data: data)
-        if !isAutomatic { onTyped?(data) }
+        if !isAutomatic { hasTyped = true; onTyped?(data) }
     }
 
     /// Keys and pasted text, but not what snippets, scripts or the terminal itself send.

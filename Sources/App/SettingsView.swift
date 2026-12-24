@@ -14,6 +14,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @State private var language = Language.chosen
     private let initial = Language.chosen
+    @AppStorage("reconnectTerminals") private var reconnects = true
 
     var body: some View {
         Form {
@@ -28,6 +29,11 @@ private struct GeneralSettings: View {
                 if language != initial {
                     Text(L("Takes effect the next time you open Bolt.", "下次開啟 Bolt 時生效。")).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                Toggle(L("Reconnect terminals automatically", "終端斷線後自動重連"), isOn: $reconnects)
+            } footer: {
+                Text(L("For SSH, gcloud and AWS SSM. The new connection starts a new shell; programs that ran in the old one are not continued. Hosts can differ in their own settings.", "適用於 SSH、gcloud 和 AWS SSM。重連後是新的 shell,原本執行中的程式不會接續。每台主機可以另外設定。")).foregroundStyle(.secondary)
             }
             UpdateSettings()
             Section(L("Licenses", "授權")) {

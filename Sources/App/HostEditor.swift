@@ -7,7 +7,7 @@ struct HostEditor: View {
     @State private var tagText = ""
     @State private var devices = SerialSettings.devices()
 
-    private var resolved: Result<Launch, Error> { Result { try Launch.resolve(host, shell: ShellEnvironment.shared.shell) } }
+    private var resolved: Result<Launch, Error> { Result { try Launch.resolve(host, shell: ShellEnvironment.shared.shell).keepingAlive(host, sshConfig: host.reconnects(byDefault: Session.reconnectsTerminals) ? SSHConfig.text : nil) } }
     private var isValid: Bool { if case .success = resolved { return true } else { return false } }
 
     var body: some View {
@@ -57,6 +57,12 @@ struct HostEditor: View {
                         ForEach(state.scripts, id: \.self) { Text($0).tag($0) }
                         if !host.loginScript.isEmpty, !state.scripts.contains(host.loginScript) {
                             Text(host.loginScript + L("(not found)", "(找不到)")).tag(host.loginScript)
+                        }
+                    }
+                    if host.transport != nil {
+                        Toggle(L("Reconnect After a Drop", "斷線後自動重連"), isOn: Binding(get: { host.reconnects(byDefault: Session.reconnectsTerminals) }, set: { host.autoReconnect = $0 }))
+                        if host.repeatsWork {
+                            Text(L("Each reconnect runs the command or script above again.", "每次重連都會再執行一次上面的指令或腳本。")).font(.callout).foregroundStyle(.secondary)
                         }
                     }
                 }
