@@ -10,6 +10,8 @@ final class SFTPConnection {
     }
 
     let client: SFTPClient
+    /// For speaking something other than SFTP; then `client` is never started and the user closes these.
+    let input: Int32, output: Int32
     private let server: RequestServer
     private let pid: pid_t
     private let lock = NSLock()
@@ -42,6 +44,7 @@ final class SFTPConnection {
         defer { Darwin.close(i.read); Darwin.close(o.write); Darwin.close(e.write) }
         do { pid = try Subprocess.spawn(program, [launch.program] + launch.args, env, input: i.read, output: o.write, error: e.write) }
         catch { [i.write, o.read, e.read].forEach { Darwin.close($0) }; server.close(); throw error }
+        input = o.read; output = i.write
         client = SFTPClient(input: o.read, output: i.write)
         cancel = { [weak self] in self?.close() }
 

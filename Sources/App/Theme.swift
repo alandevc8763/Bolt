@@ -8,6 +8,7 @@ enum Theme {
     private static var highlight: ((String) -> [(range: NSRange, color: NSColor)])?
 
     static var background: NSColor { color(current.background) }
+    static func background(_ c: HostColor?) -> NSColor { color(c?.tint(current.background) ?? current.background) }
     static var accent: NSColor { color(current.accent) }
 
     static func color(_ c: UInt32) -> NSColor {
@@ -25,8 +26,8 @@ enum Theme {
         highlight = { h.spans(in: $0).map { ($0.range, colors[$0.color]!) } }
     }
 
-    static func apply(to view: TerminalView) {
-        view.nativeBackgroundColor = background
+    static func apply(to view: TerminalView, tint: HostColor? = nil) {
+        view.nativeBackgroundColor = background(tint)
         view.nativeForegroundColor = color(current.foreground)
         view.caretColor = accent
         view.selectedTextBackgroundColor = color(current.isLight ? 0xB4D5FE : 0x3F638B)
@@ -65,5 +66,12 @@ extension NSApplication {
     /// The terminal window, not Settings.
     var boltWindow: NSWindow? {
         windows.first { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
+    /// Where a question must appear to be seen: on the sheet that is open, if any.
+    var questionWindow: NSWindow? {
+        var w = boltWindow
+        while let sheet = w?.attachedSheet { w = sheet }
+        return w
     }
 }

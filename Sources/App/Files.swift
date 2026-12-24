@@ -7,11 +7,17 @@ final class FileBrowser: ObservableObject {
     struct Transfer: Identifiable {
         enum State: Equatable { case running, done, cancelled, failed(String) }
         let id = UUID()
-        let title: String, isUpload: Bool
-        let progress = TransferProgress()
+        enum Kind { case upload, download, copy, delete }
+        let title: String, kind: Kind
+        var usesSCP = false
+        /// Where a copy to another host goes; that browser owns the connection.
+        var destination: FileBrowser?
+        var progress = TransferProgress()
+        let batch = TransferBatch()
         var snapshot = TransferProgress.Snapshot()
         var state = State.running
         var created: [URL] = []
+        var canResume: Bool { state != .running && state != .done && !batch.remaining.isEmpty }
     }
 
     let host: Host
@@ -21,10 +27,19 @@ final class FileBrowser: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var error: String?
     @Published private(set) var transfers: [Transfer] = []
-    var isTransferring: Bool { transfers.contains { $0.state == .running } }
+    @Published var edits: [RemoteEdit] = []
+    /// Copies from other hosts that are writing here.
+    @Published private var incoming = 0
+    var isTransferring: Bool { incoming > 0 || transfers.contains { $0.state == .running } }
+    /// A stopped copy to `b` could still go on.
+    func canResume(to b: FileBrowser) -> Bool { transfers.contains { $0.destination === b && $0.canResume } }
+    var client: SFTPClient? { state == .ready ? connection?.client : nil }
+    var scpConnections: [UUID: SFTPConnection] = [:]
+    private var waiting: [(ready: () -> Void, failed: (String) -> Void)] = []
+    private var editTimer: Timer?
 
     private let launch: Launch
-    private let onIdle: () -> Void
+    let onIdle: () -> Void
     private var connection: SFTPConnection?
     private var startError: String?
     private var closed = false
@@ -46,14 +61,7 @@ final class FileBrowser: ObservableObject {
         ShellEnvironment.shared.whenReady { [self] env in
             guard !closed else { return }
             do {
-                guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError(L("Could not find \(launch.program). Check that it runs in a terminal.", "找不到 \(launch.program),請確認終端機裡可以執行它。")) }
-                guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError(L("The app is incomplete. Reinstall or rebuild Bolt.", "App 不完整,請重新建置 Bolt")) }
-                let broker = SecretBroker.make(for: host, launch: launch, environment: env)
-                let c = try SFTPConnection(launch, program: program, helper: helper, environment: env,
-                                           ask: { [weak self] q in
-                                               if case .secret(let prompt) = q, let known = broker?.answer(prompt) { return known }
-                                               return self?.ask(q)
-                                           }, onEnd: { [weak self] in self?.ended($0) })
+                let c = try makeConnection(launch, env) { [weak self] in self?.ended($0) }
                 connection = c
                 let previous = entries.isEmpty ? nil : path
                 DispatchQueue.global(qos: .userInitiated).async { [self] in
@@ -64,6 +72,9 @@ final class FileBrowser: ObservableObject {
                             guard connection === c, !closed else { return }
                             state = .ready
                             go(previous ?? home)
+                            let work = waiting
+                            waiting = []
+                            work.forEach { $0.ready() }
                         }
                     } catch {
                         // A dropped connection is explained better by what ssh printed.
@@ -72,22 +83,54 @@ final class FileBrowser: ObservableObject {
                         DispatchQueue.global().asyncAfter(deadline: .now() + 1) { c.close(quietly: false) }
                     }
                 }
-            } catch { state = .ended(error.localizedDescription) }
+            } catch { ended(error.localizedDescription) }
         }
+    }
+
+    /// Runs `work` now or once connected, connecting again if needed.
+    func whenReady(_ work: @escaping () -> Void, orFail failed: @escaping (String) -> Void) {
+        switch state {
+        case .ready: work()
+        case .connecting: waiting.append((work, failed))
+        case .ended: waiting.append((work, failed)); connect()
+        }
+    }
+
+    /// Password and host key questions are answered from the keychain or asked in the window.
+    func makeConnection(_ launch: Launch, _ env: [String: String], onEnd: @escaping (String?) -> Void) throws -> SFTPConnection {
+        guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError(L("Could not find \(launch.program). Check that it runs in a terminal.", "找不到 \(launch.program),請確認終端機裡可以執行它。")) }
+        guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError(L("The app is incomplete. Reinstall or rebuild Bolt.", "App 不完整,請重新建置 Bolt")) }
+        let broker = SecretBroker.make(for: host, launch: launch, environment: env)
+        return try SFTPConnection(launch, program: program, helper: helper, environment: env, ask: { [weak self] q in
+            if case .secret(let prompt) = q, let known = broker?.answer(prompt) { return known }
+            return self?.ask(q)
+        }, onEnd: onEnd)
     }
 
     func disconnect() {
         closed = true
+        editTimer?.invalidate()
+        for e in edits { finishEditing(e) }
         question.map { $0.sheetParent?.endSheet($0, returnCode: .cancel) }
         transfers.forEach { $0.progress.cancel() }
-        connection?.close()
+        scpConnections.values.forEach { $0.close() }
+        let client = client, connection = connection, batches = transfers.map { ($0.batch, $0.kind == .copy ? $0.destination?.client : client) }
+        guard let client, batches.contains(where: { $0.0.isPartial }) else { batches.forEach { $0.0.discard($0.1) }; connection?.close(); return }
+        // Give the server a moment to remove unfinished uploads.
+        batches.forEach { $0.0.discard($0.1) }
+        DispatchQueue.global().async { _ = try? client.realpath(RemotePath(".")); connection?.close() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { connection?.close() }
     }
 
     private func ended(_ reason: String?) {
         connection = nil
         question.map { $0.sheetParent?.endSheet($0, returnCode: .cancel) }
         isLoading = false
-        state = .ended(startError ?? reason ?? L("Connection cancelled", "已取消連線"))
+        let text = startError ?? reason ?? L("Connection cancelled", "已取消連線")
+        state = .ended(text)
+        let work = waiting
+        waiting = []
+        work.forEach { $0.failed(text) }
         onIdle()
     }
 
@@ -95,8 +138,8 @@ final class FileBrowser: ObservableObject {
         let done = DispatchSemaphore(value: 0)
         var answer: String?
         DispatchQueue.main.async { [self] in
-            if case .notice(let text) = q { state = .connecting(text); done.signal(); return }
-            guard !closed, let window = NSApp.boltWindow else { done.signal(); return }
+            if case .notice(let text) = q { if state == .ready { error = text } else if case .connecting = state { state = .connecting(text) }; done.signal(); return }
+            guard !closed, let window = NSApp.questionWindow else { done.signal(); return }
             let info = L("File transfer · \(host.shortName)", "檔案傳輸 · \(host.shortName)")
             let finish: (String?) -> Void = { answer = $0; self.question = nil; done.signal() }
             switch q {
@@ -110,7 +153,7 @@ final class FileBrowser: ObservableObject {
 
     // MARK: Browsing
 
-    func go(_ target: RemotePath) {
+    func go(_ target: RemotePath, keepingError: Bool = false) {
         guard state == .ready, let client = connection?.client else { return }
         loadID += 1
         let id = loadID
@@ -128,7 +171,7 @@ final class FileBrowser: ObservableObject {
                 guard id == loadID else { return } // a newer request won
                 isLoading = false
                 switch result {
-                case .success(let (real, list)): path = real; entries = list; error = nil
+                case .success(let (real, list)): path = real; entries = list; if !keepingError { error = nil }
                 case .failure(let e): if state == .ready { error = "\(target.display):\(e.localizedDescription)" }
                 }
             }
@@ -143,39 +186,58 @@ final class FileBrowser: ObservableObject {
         else { go(t.hasPrefix("/") ? RemotePath(t) : path.appending(t)) }
     }
 
-    func refresh() { go(path) }
+    func refresh(keepingError: Bool = false) { go(path, keepingError: keepingError) }
 
     // MARK: Transfers
 
     func download(_ items: [RemoteEntry], to folder: URL) {
         guard !items.isEmpty else { return }
-        run(title: Self.title(items.map(\.name)), isUpload: false) { try $0.download(items, to: folder) }
+        run(title: Self.title(items.map(\.name)), kind: .download) { try $0.download(items, to: folder) }
     }
 
     func upload(_ files: [URL]) {
-        guard state == .ready, !files.isEmpty, let client = connection?.client else { return }
+        guard !files.isEmpty else { return }
         let directory = path
+        resolve(files.map(SFTPTransfer.remoteName), in: directory) { [self] replacing, skipping in
+            startUpload(files.filter { !skipping.contains(SFTPTransfer.remoteName($0)) }, to: directory, replacing: replacing)
+        }
+    }
+
+    /// Copies files from this host to the folder that `destination` shows.
+    func copy(_ items: [RemoteEntry], to destination: FileBrowser, then done: @escaping () -> Void = {}) {
+        let directory = destination.path
+        destination.resolve(items.map(\.name), in: directory) { [self] replacing, skipping in
+            let rest = items.filter { !skipping.contains($0.name) }
+            if !rest.isEmpty {
+                run(title: Self.title(rest.map(\.name)) + " → " + destination.host.shortName, kind: .copy, destination: destination) { try $0.copy(rest, to: directory, replacing: replacing); return [] }
+            }
+            done()
+        }
+    }
+
+    /// Asks what to do with names that exist in the folder. Not called back when cancelled.
+    private func resolve(_ names: [String], in directory: RemotePath, then: @escaping (_ replacing: Set<String>, _ skipping: Set<String>) -> Void) {
+        guard let client else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { Set(try client.list(directory).map(\.name)) }
             DispatchQueue.main.async { [self] in
                 let existing: Set<String>
                 switch result {
-                case .success(let names): existing = names
+                case .success(let found): existing = found
                 case .failure(let e): error = e.localizedDescription; return
                 }
-                let conflicts = files.map(SFTPTransfer.remoteName).filter(existing.contains)
-                guard !conflicts.isEmpty else { startUpload(files, to: directory, replacing: []); return }
-                guard let window = NSApp.boltWindow else { return }
+                let conflicts = names.filter(existing.contains)
+                guard !conflicts.isEmpty else { then([], []); return }
+                guard let window = NSApp.questionWindow else { return }
                 let alert = NSAlert()
                 alert.messageText = L("The server already has \(Self.title(conflicts))", "遠端已有\(Self.title(conflicts))")
                 alert.informativeText = L("\(host.shortName): \(directory.display)\nReplacing cannot be undone. Folders with the same name are merged, and files with the same name inside them are replaced.", "\(host.shortName):\(directory.display)\n取代後無法復原。同名的資料夾會合併,裡面的同名檔案會被取代。")
                 for t in [L("Skip", "略過"), L("Replace", "取代"), L("Cancel", "取消")] { alert.addButton(withTitle: t) }
                 alert.buttons[1].hasDestructiveAction = true
                 alert.buttons[2].keyEquivalent = "\u{1b}"
-                alert.beginSheetModal(for: window) { [self] response in
-                    let names = Set(conflicts)
-                    if response == .alertSecondButtonReturn { startUpload(files, to: directory, replacing: names) }
-                    if response == .alertFirstButtonReturn { startUpload(files.filter { !names.contains(SFTPTransfer.remoteName($0)) }, to: directory, replacing: []) }
+                alert.beginSheetModal(for: window) { response in
+                    if response == .alertSecondButtonReturn { then(Set(conflicts), []) }
+                    if response == .alertFirstButtonReturn { then([], Set(conflicts)) }
                 }
             }
         }
@@ -183,33 +245,74 @@ final class FileBrowser: ObservableObject {
 
     func startUpload(_ files: [URL], to directory: RemotePath, replacing: Set<String>) {
         guard !files.isEmpty else { return }
-        run(title: Self.title(files.map(\.lastPathComponent)), isUpload: true) { try $0.upload(files, to: directory, replacing: replacing); return [] }
+        run(title: Self.title(files.map(\.lastPathComponent)), kind: .upload) { try $0.upload(files, to: directory, replacing: replacing); return [] }
     }
 
-    private func run(title: String, isUpload: Bool, _ work: @escaping (SFTPTransfer) throws -> [URL]) {
-        guard state == .ready, let client = connection?.client else { return }
-        let t = Transfer(title: title, isUpload: isUpload)
-        transfers.insert(t, at: 0)
-        startTimer()
+    func add(_ t: Transfer) -> Transfer { transfers.insert(t, at: 0); startTimer(); return t }
+
+    func run(title: String, kind: Transfer.Kind, destination: FileBrowser? = nil, _ work: @escaping (SFTPTransfer) throws -> [URL]) {
+        guard client != nil else { return }
+        start(add(Transfer(title: title, kind: kind, destination: destination)), work)
+    }
+
+    private func start(_ t: Transfer, _ work: @escaping (SFTPTransfer) throws -> [URL]) {
+        guard let own = client, let writing = t.kind == .copy ? t.destination?.client : own else { finish(t, .failure(SFTPError.disconnected())); return }
+        if t.destination !== self { t.destination?.incoming += 1 }
+        let transfer = SFTPTransfer(client: writing, source: t.kind == .copy ? own : nil, progress: t.progress, batch: t.batch)
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try work(SFTPTransfer(client: client, progress: t.progress)) }
+            let result = Result { try work(transfer) }
             DispatchQueue.main.async { [self] in
-                guard let i = transfers.firstIndex(where: { $0.id == t.id }) else { return }
-                let s = t.progress.snapshot
-                transfers[i].snapshot = s
-                switch result {
-                case .success(let urls):
-                    transfers[i].created = urls
-                    transfers[i].state = s.failures.isEmpty ? .done : .failed(s.failures.prefix(3).joined(separator: "\n") + (s.failures.count > 3 ? L("\n…\(s.failures.count) problems in total", "\n…共 \(s.failures.count) 個問題") : ""))
-                case .failure(let e): transfers[i].state = e is CancellationError ? .cancelled : .failed(e.localizedDescription)
-                }
-                if isUpload { refresh() }
-                if !isTransferring { timer?.invalidate(); timer = nil; onIdle() }
+                if let d = t.destination, d !== self { d.incoming -= 1; d.refresh(keepingError: true) }
+                // Removed from the list, or disconnected, while it was stopping.
+                if closed || !transfers.contains(where: { $0.id == t.id }) { t.batch.discard(t.kind == .copy ? t.destination?.client : client) }
+                finish(t, result)
+                // After the result is known: a stopped copy keeps the other connection for resuming.
+                t.destination?.onIdle()
             }
         }
     }
 
-    func clear(_ t: Transfer) { if t.state == .running { t.progress.cancel() } else { transfers.removeAll { $0.id == t.id } } }
+    func finish(_ t: Transfer, _ result: Result<[URL], Error>) {
+        if let i = transfers.firstIndex(where: { $0.id == t.id }) {
+            let s = t.progress.snapshot
+            transfers[i].snapshot = s
+            switch result {
+            case .success(let urls):
+                transfers[i].created = urls
+                transfers[i].state = s.failures.isEmpty ? .done : .failed(s.failures.prefix(3).joined(separator: "\n") + (s.failures.count > 3 ? L("\n…\(s.failures.count) problems in total", "\n…共 \(s.failures.count) 個問題") : ""))
+            case .failure(let e): transfers[i].state = e is CancellationError ? .cancelled : .failed(e.localizedDescription)
+            }
+        }
+        if t.kind != .download, state == .ready { refresh(keepingError: true) }
+        if !transfers.contains(where: { $0.state == .running }) { timer?.invalidate(); timer = nil }
+        if !isTransferring { onIdle() }
+    }
+
+    /// Goes on with what is left, reconnecting first if needed.
+    func resume(_ t: Transfer) {
+        guard let i = transfers.firstIndex(where: { $0.id == t.id }), transfers[i].canResume else { return }
+        transfers[i].progress = TransferProgress()
+        transfers[i].snapshot = .init()
+        transfers[i].state = .running
+        let t = transfers[i]
+        startTimer()
+        let fail: (String) -> Void = { [self] in finish(t, .failure(LaunchError($0))) }
+        let go = { [self] in start(t) { try $0.resume(); return t.batch.created } }
+        whenReady({ if let d = t.destination, d !== self { d.whenReady(go, orFail: fail) } else { go() } }, orFail: fail)
+    }
+
+    func clear(_ t: Transfer) {
+        if t.state == .running { t.progress.cancel(); scpConnections[t.id]?.close(); return }
+        t.batch.discard(t.kind == .copy ? t.destination?.client : client)
+        transfers.removeAll { $0.id == t.id }
+        onIdle()
+    }
+
+    func watchEdits() {
+        guard !edits.isEmpty else { editTimer?.invalidate(); editTimer = nil; return }
+        guard editTimer == nil else { return }
+        editTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.checkEdits() }
+    }
 
     private func startTimer() {
         guard timer == nil else { return }
@@ -219,7 +322,7 @@ final class FileBrowser: ObservableObject {
         }
     }
 
-    private static func title(_ names: [String]) -> String { names.count == 1 ? L("“\(names[0])”", "「\(names[0])」") : L("\(names.count) of these items", " \(names.count) 個項目") }
+    static func title(_ names: [String]) -> String { names.count == 1 ? L("“\(names[0])”", "「\(names[0])」") : L("\(names.count) of these items", " \(names.count) 個項目") }
 }
 
 /// A question as a sheet, so other sessions keep running. Without `field` it is a yes/no
@@ -282,7 +385,17 @@ private struct FileList: View {
     private var visible: [RemoteEntry] { showHidden ? browser.entries : browser.entries.filter { !$0.name.hasPrefix(".") } }
     private var selected: [RemoteEntry] { visible.filter { selection.contains($0.path) } }
 
+    @State private var showsSCP = false
+    @State private var permissions: PermissionRequest?
+    private struct PermissionRequest: Identifiable { let id = UUID(), items: [RemoteEntry] }
+
     var body: some View {
+        Group { content }
+            .sheet(isPresented: $showsSCP) { SCPSheet(browser: browser) }
+            .sheet(item: $permissions) { PermissionsSheet(browser: browser, items: $0.items) }
+    }
+
+    @ViewBuilder private var content: some View {
         switch browser.state {
         case .connecting(let notice):
             VStack(spacing: 12) {
@@ -295,6 +408,7 @@ private struct FileList: View {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
                 HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }; Button(L("Reconnect", "重新連線")) { browser.connect() } }
+                Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(.link)
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             transfers
         case .ready:
@@ -325,6 +439,10 @@ private struct FileList: View {
             if browser.isLoading { ProgressView().controlSize(.small) } else { icon("arrow.clockwise", L("Refresh", "重新整理")) { browser.refresh() } }
             Menu {
                 Toggle(L("Show Hidden Files", "顯示隱藏檔"), isOn: $showHidden)
+                Divider()
+                Button(L("New Folder…", "新增資料夾…")) { browser.newFolder() }
+                Button(L("Choose Editor…", "選擇編輯器…")) { FileBrowser.chooseEditor {} }
+                Button(L("Transfer with SCP…", "用 SCP 傳輸…")) { showsSCP = true }
                 Divider()
                 Button(L("Disconnect SFTP", "中斷 SFTP 連線")) { state.closeFiles(browser) }
             } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("More", "更多"))
@@ -358,12 +476,22 @@ private struct FileList: View {
             if !items.isEmpty {
                 Button(L("Download", "下載")) { download(items) }
                 Button(L("Download To…", "下載到…")) { chooseFolder { browser.download(items, to: $0) } }
+                Button(L("Copy to Another Host…", "複製到其他主機…")) { state.copyRequest = CopyRequest(browser: browser, items: items) }
                 Divider()
+                if items.count == 1 {
+                    if items[0].attributes.isRegular { Button(L("Edit", "編輯")) { browser.edit(items[0]) } }
+                    Button(L("Rename…", "重新命名…")) { browser.rename(items[0]) }
+                }
+                Button(L("Permissions…", "權限…")) { permissions = PermissionRequest(items: items) }
                 Button(L("Copy Path", "拷貝路徑")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(items.map(\.path.display).joined(separator: "\n"), forType: .string)
                 }
-            } else { Button(L("Upload…", "上傳…"), action: chooseUpload) }
+                Divider()
+                Button(L("Delete…", "刪除…"), role: .destructive) { browser.confirmDelete(items) }
+            } else {
+                Button(L("New Folder…", "新增資料夾…")) { browser.newFolder() }
+                Button(L("Upload…", "上傳…"), action: chooseUpload) }
         } primaryAction: { paths in
             let items = visible.filter { paths.contains($0.path) }
             if items.count == 1, items[0].attributes.isDirectory { browser.go(items[0].path) } else { download(items) }
@@ -384,7 +512,7 @@ private struct FileList: View {
     private func detail(_ e: RemoteEntry) -> String {
         let date = e.attributes.modified?.formatted(date: .numeric, time: .shortened)
         let size = e.attributes.isDirectory ? nil : e.attributes.size.map { Int64(clamping: $0).formatted(.byteCount(style: .file)) }
-        return [size, date].compactMap { $0 }.joined(separator: " · ")
+        return [size, date, e.attributes.permissions.isEmpty ? nil : e.attributes.permissions].compactMap { $0 }.joined(separator: " · ")
     }
 
     @ViewBuilder private var transfers: some View {
@@ -396,10 +524,14 @@ private struct FileList: View {
                 icon("xmark", L("Close", "關閉")) { browser.error = nil }
             }.padding(8)
         }
+        if !browser.edits.isEmpty {
+            Divider()
+            VStack(spacing: 8) { ForEach(browser.edits) { EditRow(edit: $0, browser: browser) } }.padding(8)
+        }
         if !browser.transfers.isEmpty {
             Divider()
             ScrollView {
-                VStack(spacing: 10) { ForEach(browser.transfers) { TransferRow(transfer: $0, clear: browser.clear) } }.padding(8)
+                VStack(spacing: 10) { ForEach(browser.transfers) { TransferRow(transfer: $0, clear: browser.clear, resume: browser.resume) } }.padding(8)
             }.frame(maxHeight: browser.transfers.count > 2 ? 190 : nil).fixedSize(horizontal: false, vertical: browser.transfers.count <= 2)
         }
     }
@@ -432,15 +564,45 @@ private struct FileList: View {
     }
 }
 
+private struct EditRow: View {
+    let edit: RemoteEdit, browser: FileBrowser
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: "pencil").foregroundStyle(.secondary)
+                Button(edit.path.name) { browser.show(edit) }.buttonStyle(.link).lineLimit(1).truncationMode(.middle).help(L("Show in the editor", "在編輯器顯示"))
+                Spacer(minLength: 4)
+                Button { browser.stopEditing(edit) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help(L("Stop Editing", "停止編輯")).accessibilityLabel(L("Stop Editing", "停止編輯"))
+            }
+            switch edit.status {
+            case .opened: Text(L("Editing. Each save is uploaded.", "編輯中,存檔後會自動上傳")).foregroundStyle(.secondary)
+            case .uploading: Text(L("Uploading…", "正在上傳…")).foregroundStyle(.secondary)
+            case .saved(let date): Text(L("Uploaded at ", "已上傳 · ") + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
+            case .failed(let reason):
+                HStack(alignment: .top) {
+                    Text(reason).foregroundStyle(.orange).textSelection(.enabled)
+                    Spacer(minLength: 4)
+                    Button(L("Retry", "重試")) { browser.upload(edit) }.controlSize(.small)
+                }
+            }
+        }.font(.caption)
+    }
+}
+
 private struct TransferRow: View {
     let transfer: FileBrowser.Transfer
-    let clear: (FileBrowser.Transfer) -> Void
+    let clear: (FileBrowser.Transfer) -> Void, resume: (FileBrowser.Transfer) -> Void
+
+    private var symbol: String {
+        switch transfer.kind { case .upload: return "arrow.up"; case .download: return "arrow.down"; case .copy: return "arrow.right"; case .delete: return "trash" }
+    }
 
     var body: some View {
         let s = transfer.snapshot
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: transfer.isUpload ? "arrow.up" : "arrow.down").foregroundStyle(.secondary)
+                Image(systemName: symbol).foregroundStyle(.secondary)
                 Text(transfer.title.trimmed).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 if !transfer.created.isEmpty {
@@ -453,24 +615,29 @@ private struct TransferRow: View {
             switch transfer.state {
             case .running:
                 // The listed size can be too small, for example for a growing log.
-                ProgressView(value: s.totalBytes > 0 ? min(1, Double(s.bytes) / Double(s.totalBytes)) : 0)
+                if transfer.kind == .delete || s == .init() { ProgressView().controlSize(.small).frame(maxWidth: .infinity, alignment: .leading) }
+                else { ProgressView(value: s.totalBytes > 0 ? min(1, Double(s.bytes) / Double(s.totalBytes)) : 0) }
                 Text(amount(s)).foregroundStyle(.secondary)
             case .done: Text(L("Done · ", "完成 · ") + amount(s)).foregroundStyle(.secondary)
             case .cancelled: Text(L("Cancelled", "已取消")).foregroundStyle(.secondary)
             case .failed(let m):
                 Text((s.files > 0 ? L("\(plural(s.files, "file")) done, the rest had problems:\n", "完成 \(s.files) 個檔案,其他有問題:\n") : "") + m).foregroundStyle(.orange).textSelection(.enabled)
             }
+            if transfer.canResume {
+                Button(transfer.batch.isPartial ? L("Resume", "繼續傳輸") : L("Try Again", "再試一次")) { resume(transfer) }.controlSize(.small)
+            }
         }.font(.caption)
     }
 
     private func amount(_ s: TransferProgress.Snapshot) -> String {
+        if transfer.kind == .delete { return L("\(plural(s.files, "item")) deleted", "已刪除 \(s.files) 個項目") }
         let done = Int64(clamping: s.bytes).formatted(.byteCount(style: .file)), total = Int64(clamping: s.totalBytes).formatted(.byteCount(style: .file))
         let files = s.totalFiles > 1 ? L("\(s.files) of \(s.totalFiles) files · ", "\(s.files) / \(s.totalFiles) 個檔案 · ") : ""
         return files + (transfer.state == .running ? "\(done) / \(total)" : done)
     }
 }
 
-private extension Host {
+extension Host {
     /// Pasted commands have no name of their own and can be long.
     var shortName: String { displayName.count > 50 ? displayName.prefix(24) + "…" + displayName.suffix(24) : displayName }
 }

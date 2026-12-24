@@ -5,28 +5,28 @@ import SwiftUI
 /// Split layout of one tab. Leaves reference sessions by object.
 indirect enum Pane: Identifiable {
     case leaf(Session)
-    case split(id: UUID, vertical: Bool, first: Pane, second: Pane)
+    case split(id: UUID, vertical: Bool, ratio: Double, first: Pane, second: Pane)
 
     var id: UUID {
         switch self {
         case .leaf(let s): return s.id
-        case .split(let id, _, _, _): return id
+        case .split(let id, _, _, _, _): return id
         }
     }
 
     var sessions: [Session] {
         switch self {
         case .leaf(let s): return [s]
-        case .split(_, _, let a, let b): return a.sessions + b.sessions
+        case .split(_, _, _, let a, let b): return a.sessions + b.sessions
         }
     }
 
     func splitting(_ target: UUID, vertical: Bool, with new: Session) -> Pane {
         switch self {
         case .leaf(let s):
-            return s.id == target ? .split(id: UUID(), vertical: vertical, first: self, second: .leaf(new)) : self
-        case .split(let id, let v, let a, let b):
-            return .split(id: id, vertical: v, first: a.splitting(target, vertical: vertical, with: new),
+            return s.id == target ? .split(id: UUID(), vertical: vertical, ratio: 0.5, first: self, second: .leaf(new)) : self
+        case .split(let id, let v, let r, let a, let b):
+            return .split(id: id, vertical: v, ratio: r, first: a.splitting(target, vertical: vertical, with: new),
                           second: b.splitting(target, vertical: vertical, with: new))
         }
     }
@@ -34,11 +34,16 @@ indirect enum Pane: Identifiable {
     func removing(_ target: UUID) -> Pane? {
         switch self {
         case .leaf(let s): return s.id == target ? nil : self
-        case .split(let id, let v, let a, let b):
+        case .split(let id, let v, let r, let a, let b):
             guard let a2 = a.removing(target) else { return b }
             guard let b2 = b.removing(target) else { return a }
-            return .split(id: id, vertical: v, first: a2, second: b2)
+            return .split(id: id, vertical: v, ratio: r, first: a2, second: b2)
         }
+    }
+
+    func resizing(_ target: UUID, to ratio: Double) -> Pane {
+        guard case .split(let id, let v, let r, let a, let b) = self else { return self }
+        return .split(id: id, vertical: v, ratio: id == target ? Workspace.ratio(ratio) : r, first: a.resizing(target, to: ratio), second: b.resizing(target, to: ratio))
     }
 }
 
@@ -46,13 +51,19 @@ struct Tab: Identifiable {
     let id = UUID()
     var root: Pane
     var focused: UUID
+    /// Typing goes to every pane.
+    var syncInput = false
     var focusedSession: Session? { root.sessions.first { $0.id == focused } ?? root.sessions.first }
 }
 
 final class AppState: ObservableObject {
     static let shared = AppState()
 
-    @Published private(set) var hosts: [Host] = []
+    @Published private(set) var hosts: [Host] = [] { didSet { refreshTints() } }
+    @Published private(set) var workspaces: [Workspace] = []
+    @Published var workspaceEdit: WorkspaceEdit?
+    /// Files on their way to another host; the sheet that asks where to.
+    @Published var copyRequest: CopyRequest?
     @Published private(set) var sshEntries: [SSHConfig.Entry] = []
     @Published private(set) var tabs: [Tab] = []
     @Published var selectedTab: UUID?
@@ -62,7 +73,7 @@ final class AppState: ObservableObject {
     @Published var editing: Host?
     @Published var errorMessage: String?
     @Published private(set) var snippets: [Snippet] = []
-    @Published private(set) var hostTree = GroupTree()
+    @Published private(set) var hostTree = GroupTree() { didSet { refreshTints() } }
     @Published private(set) var snippetTree = GroupTree()
     /// What the vault shows. It is on screen whenever no tab is selected.
     @Published var section = VaultSection.hosts
@@ -70,7 +81,7 @@ final class AppState: ObservableObject {
     @Published var snippetGroup = ""
     @Published var groupEdit: GroupEdit?
     @Published var tagEdit: TagEdit?
-    @Published private var aliasTags: [String: [String]] = [:]
+    @Published private var aliases: [String: AliasTags] = [:] { didSet { refreshTints() } }
     @Published private(set) var identities: [Identity] = [] { didSet { Identity.all = Dictionary(uniqueKeysWithValues: identities.map { ($0.id, $0) }) } }
     /// Names of the secrets in the keychain, never the secrets.
     @Published private(set) var secretNames = Set<String>()
@@ -108,6 +119,7 @@ final class AppState: ObservableObject {
     private let hostGroupFile = JSONFile<VaultGroup>.standard("groups.json")
     private let snippetGroupFile = JSONFile<VaultGroup>.standard("snippet-groups.json")
     private let identityFile = JSONFile<Identity>.standard("identities.json")
+    private let workspaceFile = JSONFile<Workspace>.standard("workspaces.json")
     private let tagFile = JSONFile<AliasTags>.standard("ssh-tags.json")
     private let highlightFile = JSONFile<HighlightRule>.standard("highlights.json")
     private let forwardFile = JSONFile<Forward>.standard("forwards.json")
@@ -123,7 +135,8 @@ final class AppState: ObservableObject {
         identities = load(identityFile)
         Identity.all = Dictionary(uniqueKeysWithValues: identities.map { ($0.id, $0) }) // didSet does not run in init
         secretNames = SecretStore.names()
-        aliasTags = Dictionary(load(tagFile).map { ($0.alias, $0.tags) }) { a, _ in a }
+        aliases = Dictionary(load(tagFile).map { ($0.alias, $0) }) { a, _ in a }
+        workspaces = load(workspaceFile)
         forwards = load(forwardFile)
         highlightRules = FileManager.default.fileExists(atPath: highlightFile.url.path) ? load(highlightFile) : HighlightRule.defaults
         loaded = true
@@ -229,7 +242,7 @@ final class AppState: ObservableObject {
 
     func send(_ snippet: Snippet, run: Bool, allPanes: Bool = false) {
         guard let i = currentIndex, let current = currentSession else { return }
-        let targets = allPanes ? tabs[i].root.sessions.filter(\.isLive) : [current]
+        let targets = allPanes || tabs[i].syncInput ? tabs[i].root.sessions.filter(\.isLive) : [current]
         let sent = targets.map { $0.type(snippet, run: run) }
         if sent.contains(false) {
             errorMessage = current.isLive
@@ -242,15 +255,21 @@ final class AppState: ObservableObject {
     // MARK: Files
 
     func openFiles() {
-        guard let host = currentSession?.host, let launch = try? Launch.sftp(host), browsers[launch] == nil else { return }
+        guard let host = currentSession?.host, let launch = try? Launch.sftp(host) else { return }
+        openFiles(host, launch)
+    }
+
+    func openFiles(_ host: Host, _ launch: Launch) {
+        guard browsers[launch] == nil else { return }
         browsers[launch] = FileBrowser(host: host, launch: launch) { [weak self] in self?.pruneBrowsers() }
     }
 
     func closeFiles(_ b: FileBrowser) {
-        guard !b.isTransferring else {
+        guard !b.isTransferring, b.edits.isEmpty else {
             let alert = NSAlert()
-            alert.messageText = L("Files are still being transferred", "還有檔案正在傳輸")
-            alert.informativeText = L("Disconnecting cancels the transfers.", "中斷連線會取消傳輸。")
+            alert.messageText = b.isTransferring ? L("Files are still being transferred", "還有檔案正在傳輸") : L("Files are still open for editing", "還有檔案正在編輯")
+            alert.informativeText = b.isTransferring ? L("Disconnecting cancels the transfers.", "中斷連線會取消傳輸。")
+                : L("After disconnecting, changes you save in the editor are no longer uploaded.", "中斷連線後,在編輯器存檔不會再上傳。")
             alert.addButton(withTitle: L("Disconnect", "中斷"))
             alert.addButton(withTitle: L("Cancel", "取消")).keyEquivalent = "\u{1b}"
             if alert.runModal() == .alertFirstButtonReturn { drop(b) }
@@ -265,10 +284,10 @@ final class AppState: ObservableObject {
     }
 
     /// Ends connections whose terminals are all closed, once their transfers are done.
-    private func pruneBrowsers() {
-        guard !browsers.isEmpty else { return }
+    func pruneBrowsers() {
+        guard !browsers.isEmpty, copyRequest == nil else { return }
         let used = Set(tabs.flatMap(\.root.sessions).compactMap { try? Launch.sftp($0.host) })
-        for (launch, b) in browsers where !used.contains(launch) && !b.isTransferring { drop(b) }
+        for (launch, b) in browsers where !used.contains(launch) && !b.isTransferring && b.edits.isEmpty && !browsers.values.contains(where: { $0.canResume(to: b) }) { drop(b) }
     }
 
     // MARK: Forwards
@@ -327,8 +346,15 @@ final class AppState: ObservableObject {
         var h = Host(name: entry.alias, kind: .ssh)
         h.address = entry.alias
         h.group = hostTree.group(of: entry.alias)
-        h.tags = aliasTags[entry.alias] ?? []
+        h.tags = aliases[entry.alias]?.tags ?? []
+        h.color = aliases[entry.alias]?.color
         return h
+    }
+
+    /// Hosts made from an alias get a new id each time, so they are recognized by content.
+    func sshEntry(for h: Host) -> SSHConfig.Entry? {
+        guard h.kind == .ssh, h.name == h.address, h.user.isEmpty, h.port.isEmpty, h.sshArgs.isEmpty, h.identity == nil else { return nil }
+        return sshEntries.first { $0.alias == h.address }
     }
 
     func upsert(_ host: Host) {
@@ -383,7 +409,7 @@ final class AppState: ObservableObject {
     // MARK: Tags
 
     var allTags: [String] {
-        Tags.cleaned(hosts.flatMap(\.tags) + sshEntries.flatMap { aliasTags[$0.alias] ?? [] })
+        Tags.cleaned(hosts.flatMap(\.tags) + sshEntries.flatMap { aliases[$0.alias]?.tags ?? [] })
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
@@ -402,17 +428,56 @@ final class AppState: ObservableObject {
     }
 
     private func changeTags(_ change: (String, [String]) -> [String]) {
-        var h = hosts, a = aliasTags
+        var h = hosts, a = aliases
         for i in h.indices { h[i].tags = change("h:" + h[i].id.uuidString, h[i].tags) }
         for alias in Set(a.keys).union(sshEntries.map(\.alias)) {
-            let tags = change("s:" + alias, a[alias] ?? [])
-            a[alias] = tags.isEmpty ? nil : tags
+            a[alias, default: AliasTags(alias: alias)].tags = change("s:" + alias, a[alias]?.tags ?? [])
         }
         if h != hosts { hosts = h; save() }
-        if a != aliasTags {
-            aliasTags = a
-            store(a.map { AliasTags(alias: $0.key, tags: $0.value) }.sorted { $0.alias < $1.alias }, in: tagFile)
+        update(aliases: a)
+    }
+
+    private func update(aliases new: [String: AliasTags]) {
+        let a = new.filter { !$0.value.tags.isEmpty || $0.value.color != nil }
+        guard a != aliases else { return }
+        aliases = a
+        store(a.values.sorted { $0.alias < $1.alias }, in: tagFile)
+    }
+
+    // MARK: Colors
+
+    /// Its own, or that of the nearest group.
+    func color(of host: Host) -> HostColor? {
+        let h = current(host)
+        return h.color ?? hostTree.color(of: h.group)
+    }
+
+    /// Items are hosts, aliases and groups. nil removes the color.
+    func setColor(_ color: HostColor?, on items: Set<String>) {
+        var h = hosts, a = aliases, t = hostTree
+        for i in h.indices where items.contains("h:" + h[i].id.uuidString) { h[i].color = color }
+        for i in items {
+            if i.hasPrefix("s:") { let alias = String(i.dropFirst(2)); a[alias, default: AliasTags(alias: alias)].color = color }
+            if i.hasPrefix("g:") { t.setColor(color, of: String(i.dropFirst(2))) }
         }
+        if h != hosts { hosts = h; save() }
+        update(aliases: a)
+        update(t)
+    }
+
+    private func refreshTints() { for s in tabs.flatMap(\.root.sessions) { let c = color(of: s.host); if s.tint != c { s.tint = c } } }
+
+    // MARK: Workspaces
+
+    func upsert(_ w: Workspace) {
+        if let i = workspaces.firstIndex(where: { $0.id == w.id }) { workspaces[i] = w } else { workspaces.append(w) }
+        workspaces.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        store(workspaces, in: workspaceFile)
+    }
+
+    func delete(_ w: Workspace) {
+        workspaces.removeAll { $0.id == w.id }
+        store(workspaces, in: workspaceFile)
     }
 
     // MARK: Groups
@@ -492,11 +557,16 @@ final class AppState: ObservableObject {
 
     var currentIndex: Int? { tabs.firstIndex { $0.id == selectedTab } }
     var currentSession: Session? { currentIndex.flatMap { tabs[$0].focusedSession } }
-    var liveCount: Int { allSessions.filter(\.isLive).count + browsers.values.filter(\.isTransferring).count }
+    var liveCount: Int { allSessions.filter(\.isLive).count + browsers.values.filter { $0.isTransferring || !$0.edits.isEmpty }.count }
     private var allSessions: [Session] { tabs.flatMap(\.root.sessions) + tunnels.values }
 
-    private func makeSession(_ host: Host) -> Session {
+    func makeSession(_ host: Host) -> Session {
         let s = Session(host: host)
+        s.tint = color(of: host)
+        s.view.onTyped = { [weak self, weak s] data in
+            guard let self, let s, let tab = self.tabs.first(where: { $0.syncInput && $0.root.sessions.contains { $0 === s } }) else { return }
+            for other in tab.root.sessions where other !== s && other.state == .running { other.view.process.send(data: data) }
+        }
         s.onRecordingError = { [weak self] in self?.errorMessage = L("Could not write the session log, so recording has stopped: \($0.localizedDescription)", "無法寫入連線紀錄,已停止記錄:\($0.localizedDescription)") }
         if recordNewSessions { s.setRecording(true) }
         s.view.onFocus = { [weak self, weak s] in
@@ -508,10 +578,24 @@ final class AppState: ObservableObject {
     }
 
     func open(_ host: Host) {
-        let s = makeSession(host)
-        let tab = Tab(root: .leaf(s), focused: s.id)
-        tabs.append(tab)
-        selectedTab = tab.id
+        append([.leaf(makeSession(host))], selecting: tabs.count)
+    }
+
+    func append(_ panes: [Pane], selecting index: Int) {
+        tabs += panes.map { Tab(root: $0, focused: $0.sessions[0].id) }
+        selectTab(index)
+    }
+
+    func resize(_ split: UUID, to ratio: Double) {
+        guard let i = currentIndex else { return }
+        tabs[i].root = tabs[i].root.resizing(split, to: ratio)
+    }
+
+    var canSync: Bool { currentIndex.map { tabs[$0].root.sessions.count > 1 } ?? false }
+
+    func toggleSync() {
+        guard let i = currentIndex, canSync else { return }
+        tabs[i].syncInput.toggle()
         focusTerminal()
     }
 
@@ -543,6 +627,7 @@ final class AppState: ObservableObject {
         session.close()
         if let rest = tabs[i].root.removing(session.id) {
             tabs[i].root = rest
+            if rest.sessions.count == 1 { tabs[i].syncInput = false }
             if tabs[i].focused == session.id { tabs[i].focused = rest.sessions[0].id }
         } else {
             removeTab(at: i)
@@ -616,6 +701,6 @@ final class AppState: ObservableObject {
         h.onTooSlow = { [weak self, weak h] in DispatchQueue.main.async { if let h { self?.slowRules = h.tooSlow } } }
         slowRules = []
         Theme.setHighlighter(h)
-        allSessions.forEach { Theme.apply(to: $0.view) }
+        allSessions.forEach { Theme.apply(to: $0.view, tint: $0.tint) }
     }
 }

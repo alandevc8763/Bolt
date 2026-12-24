@@ -278,6 +278,13 @@ check(pasted("ssh -p 22 h reboot") == ["ssh"] + sf0 + ["-p", "22", "h", "reboot"
 check(["gcloud compute ssh vm --command=reboot", "gcloud compute instances delete vm", "ssh h | tee x", "ssh $H", "kubectl exec x", "gcloud compute instances delete ssh", ""].allSatisfy { pasted($0) == nil }, "sftp refuses other commands")
 check(sftpArgs { $0.kind = .telnet; $0.address = "h" } == nil, "no sftp over telnet")
 
+func scpArgs(_ path: String, upload: Bool = true, _ edit: (inout Host) -> Void) -> [String]? { var h = Host(name: "x", kind: .ssh); edit(&h); return (try? Launch.scp(h, upload: upload, path: path)).map { [$0.program] + $0.args } }
+let cf0 = Array(sf0.dropLast())
+check(scpArgs("~/a b") { $0.address = "h"; $0.sshArgs = "-v -o X=y" } == ["ssh"] + cf0 + ["-v", "-o", "X=y", "--", "h", "scp -r -d -t './a b'"], "scp over ssh")
+check(scpArgs("/x;reboot", upload: false) { $0.kind = .gcloud; $0.address = "vm"; $0.route = .iap } == ["gcloud", "compute", "ssh", "vm", "--tunnel-through-iap", "--"] + cf0 + ["scp -r -f '/x;reboot'"], "scp over gcloud quotes the path")
+check(scpArgs("") { $0.kind = .command; $0.command = "ssh -p 22 -vA h" }?.last == "scp -r -d -t ." , "scp for a pasted ssh")
+check(["ssh -p 22 h reboot", "ssh h -- reboot", "ssh h -v reboot", "gcloud compute ssh vm -- reboot", "gcloud compute ssh vm -- -v reboot"].allSatisfy { c in scpArgs("/x") { $0.kind = .command; $0.command = c } == nil }, "scp refuses commands that would run something else")
+
 // SFTP against the system's own server, without a network
 let box = dir.appendingPathComponent("sftp"), remoteDir = box.appendingPathComponent("remote 遠端"), localDir = box.appendingPathComponent("local")
 try! FileManager.default.createDirectory(at: remoteDir, withIntermediateDirectories: true)
@@ -345,21 +352,104 @@ func interrupted(_ action: @escaping () -> Void) -> Thread { let t = Thread { wh
 let up = transfer(); interrupted { tp.cancel() }.start()
 check(problem { try up.upload([bigFile], to: base, replacing: ["大檔 a.bin"]) } == "cancelled" && (try? Data(contentsOf: remoteBig)) == noise, "cancelled upload keeps the old file")
 let down = transfer(); interrupted { tp.cancel() }.start()
-check(problem { _ = try down.download(listed, to: back) } == "cancelled" && !FileManager.default.fileExists(atPath: back.path + "/大檔 a.bin"), "cancelled download leaves nothing")
+check(problem { _ = try down.download(listed, to: back) } == "cancelled" && !FileManager.default.fileExists(atPath: back.path + "/大檔 a.bin"), "cancelled download does not show the file")
+check(down.batch.isPartial && leftovers(back) == 1, "a cancelled download keeps its part")
+up.batch.discard(sftp); down.batch.discard(); _ = try? sftp.stat(base)
 check(leftovers(box) == 0, "no temporary files left")
 check((try? sftp.list(base.appending("nope"))) == nil && problem { _ = try sftp.list(base.appending("nope")) } == "找不到檔案或資料夾", "sftp missing folder")
 check(!RemoteEntry.isSafe(Array("../x".utf8)) && !RemoteEntry.isSafe(Array("..".utf8)) && RemoteEntry.isSafe(Array("..x".utf8)), "unsafe remote names are dropped")
 check(RemotePath("/a/b").parent == RemotePath("/a") && RemotePath("/a").parent.isRoot && RemotePath("/").appending("x") == RemotePath("/x"), "remote paths")
 let lost = transfer(); interrupted { link.close() }.start()
-check(problem { _ = try lost.download(listed, to: back) } == "SFTP 連線已中斷" && leftovers(back) == 0, "lost connection fails the transfer")
+check(problem { _ = try lost.download(listed, to: back) } == "SFTP 連線已中斷" && lost.batch.isPartial, "lost connection fails the transfer")
+let atDrop = lost.batch.remaining[0].part!.done
 func untilEnded() { let end = Date().addingTimeInterval(5); while ended == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
 untilEnded(); check(ended == .some(nil), "closing is not an error"); ended = nil
+
+// Resuming over new connections
+let link2 = connectSFTP(), sftp2 = link2.client, link3 = connectSFTP(), sftp3 = link3.client
+try! sftp2.start(); try! sftp3.start()
+func next(_ t: SFTPTransfer, _ c: SFTPClient, from source: SFTPClient? = nil) -> SFTPTransfer { tp = TransferProgress(); return SFTPTransfer(client: c, source: source, progress: tp, batch: t.batch) }
+check(problem { try next(lost, sftp2).resume() } == nil && (try? Data(contentsOf: back.appendingPathComponent("大檔 a.bin"))) == noise && leftovers(back) == 0 && atDrop > 0, "a download resumes: \(atDrop)")
+check(lost.batch.remaining.isEmpty && lost.batch.created.map(\.lastPathComponent) == ["大檔 a.bin"], "a resumed download is complete")
+try! FileManager.default.removeItem(at: back.appendingPathComponent("大檔 a.bin"))
+let gone = next(SFTPTransfer(client: sftp2, progress: tp), sftp2); interrupted { tp.cancel() }.start()
+_ = problem { _ = try gone.download(listed, to: back) }
+utimes(remoteBig.path, [timeval(tv_sec: 1_000_000, tv_usec: 0), timeval(tv_sec: 1_000_000, tv_usec: 0)])
+check(problem { try next(gone, sftp2).resume() } == nil && (try? Data(contentsOf: back.appendingPathComponent("大檔 a.bin"))) == noise && tp.snapshot.bytes == 30_000_001 && leftovers(back) == 0, "a changed file is fetched from the start")
+let up2 = next(SFTPTransfer(client: sftp2, progress: tp), sftp2); let up2dir = base.appending("up2"); try! sftp2.mkdir(up2dir); interrupted { tp.cancel() }.start()
+check(problem { try up2.upload([bigFile], to: up2dir, replacing: []) } == "cancelled" && up2.batch.isPartial, "an upload can be interrupted")
+let sentBefore = up2.batch.remaining[0].part!.done
+check(problem { try next(up2, sftp3).resume() } == nil && (try? Data(contentsOf: remoteDir.appendingPathComponent("up2/大檔 a.bin"))) == noise && leftovers(remoteDir) == 0 && sentBefore > 0, "an upload resumes: \(sentBefore)")
+
+// From server to server
+let otherDir = box.appendingPathComponent("other"); try! FileManager.default.createDirectory(at: otherDir, withIntermediateDirectories: true)
+let other = try! sftp3.realpath(RemotePath(otherDir.path))
+func copying() -> SFTPTransfer { tp = TransferProgress(); return SFTPTransfer(client: sftp3, source: sftp2, progress: tp) }
+func named(_ n: String...) -> [RemoteEntry] { try! sftp2.list(base).filter { n.contains($0.name) } }
+check(problem { try copying().copy(named("tree"), to: other, replacing: []) } == nil && tp.snapshot.files == 303 && tp.snapshot.failures.count == 3
+      && text(otherDir.appendingPathComponent("tree/子/f299")) == String(repeating: "299", count: 299 * 300) && mode(otherDir.appendingPathComponent("tree/run.sh")) == 0o755, "server to server folder: \(tp.snapshot.failures)")
+put(otherDir.appendingPathComponent("conf"), "theirs")
+_ = problem { try copying().copy(named("conf"), to: other, replacing: []) }
+check(text(otherDir.appendingPathComponent("conf")) == "theirs" && tp.snapshot.failures.count == 1, "server to server does not overwrite unasked")
+let cp = copying(); interrupted { tp.cancel() }.start()
+check(problem { try cp.copy(named("大檔 a.bin"), to: other, replacing: []) } == "cancelled" && cp.batch.isPartial, "server to server can be interrupted")
+check(problem { try next(cp, sftp3, from: sftp2).resume() } == nil && (try? Data(contentsOf: otherDir.appendingPathComponent("大檔 a.bin"))) == noise && leftovers(box) == 0, "server to server resumes")
+tp = TransferProgress()
+_ = problem { try SFTPTransfer(client: sftp2, source: sftp2, progress: tp).copy(named("tree", "conf"), to: base.appending("tree").appending("子"), replacing: []) }
+check(tp.snapshot.failures == ["tree:不能把資料夾複製到它自己裡面"] && text(remoteDir.appendingPathComponent("tree/子/conf")) != nil, "a folder is not copied into itself: \(tp.snapshot.failures)")
+
+// Editing, permissions, deleting
+_ = problem { try transfer2().replace(base.appending("conf"), with: localDir.appendingPathComponent("conf")) }
+func transfer2() -> SFTPTransfer { tp = TransferProgress(); return SFTPTransfer(client: sftp2, progress: tp) }
+check(text(remoteDir.appendingPathComponent("conf")) == "new" && mode(remoteDir.appendingPathComponent("conf")) == 0o640, "an edited file is written back with its mode")
+try! sftp2.chmod(base.appending("conf"), 0o600); check(mode(remoteDir.appendingPathComponent("conf")) == 0o600, "chmod")
+symlink(otherDir.path, remoteDir.appendingPathComponent("tree/outside").path)
+let keep = remoteDir.appendingPathComponent("tree/keep"); try! FileManager.default.createDirectory(at: keep, withIntermediateDirectories: true); put(keep.appendingPathComponent("x"), "x"); chmod(keep.path, 0o555)
+_ = problem { try transfer2().delete(named("tree")) }
+check(tp.snapshot.failures == ["tree/keep/x:沒有權限"] && text(keep.appendingPathComponent("x")) == "x" && (try? FileManager.default.contentsOfDirectory(atPath: remoteDir.path + "/tree")) == ["keep"], "delete goes on after a failure: \(tp.snapshot.failures)")
+chmod(keep.path, 0o755); symlink(otherDir.path, remoteDir.appendingPathComponent("linkdir").path)
+_ = problem { try transfer2().delete(named("tree", "linkdir")) }
+check(tp.snapshot.failures.isEmpty && !FileManager.default.fileExists(atPath: remoteTree.path) && FileManager.default.fileExists(atPath: otherDir.path + "/tree/子/f1"), "delete never follows links: \(tp.snapshot.failures)")
+link2.close(); link3.close(); untilEnded(); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); ended = nil
+
+// SCP against the system's own scp
+func scp(_ args: [String], _ work: (SCPTransfer) throws -> Void) -> String? {
+    let c = connectSFTP("/usr/bin/scp", args); tp = TransferProgress()
+    defer { close(c.output); close(c.input); c.close(); untilEnded(); ended = nil }
+    return problem { try work(SCPTransfer(input: c.input, output: c.output, progress: tp)) }
+}
+let scpDir = box.appendingPathComponent("scp"), scpBack = box.appendingPathComponent("scpback")
+[scpDir, scpBack].forEach { try! FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+check(scp(["-r", "-d", "-t", scpDir.path]) { try $0.upload([tree, bigFile]) } == nil && tp.snapshot.files == 304 && tp.snapshot.failures.count == 2 && (try? Data(contentsOf: scpDir.appendingPathComponent("大檔 a.bin"))) == noise
+      && mode(scpDir.appendingPathComponent("tree/run.sh")) == 0o755, "scp upload: \(tp.snapshot.files) \(tp.snapshot.failures)")
+for _ in 0..<2 { check(scp(["-r", "-f", scpDir.appendingPathComponent("tree").path]) { fetched = try $0.download(to: scpBack) } == nil && tp.snapshot.files == 303, "scp download: \(tp.snapshot)") }
+check(fetched.map(\.lastPathComponent) == ["tree 2"] && text(fetched[0].appendingPathComponent("子/f299")) == String(repeating: "299", count: 299 * 300) && leftovers(scpBack) == 0, "scp download is exact and never overwrites")
+check(scp(["-r", "-d", "-t", box.path + "/nope"]) { try $0.upload([bigFile]) }?.contains("nope") == true, "scp to a missing folder fails")
+_ = scp(["-r", "-f", box.path + "/nope"]) { fetched = try $0.download(to: scpBack) }
+check(fetched.isEmpty && tp.snapshot.failures.first?.contains("nope") == true, "scp of a missing file: \(tp.snapshot.failures)")
+let liar = connectSFTP("/bin/sh", ["-c", "printf 'C0644 1 ../evil\\nx\\0'; sleep 1"]); tp = TransferProgress()
+check(problem { _ = try SCPTransfer(input: liar.input, output: liar.output, progress: tp).download(to: scpBack) } != nil && !FileManager.default.fileExists(atPath: box.path + "/evil"), "scp refuses names that lead elsewhere")
+close(liar.output); close(liar.input); liar.close(); untilEnded(); ended = nil
 let chatty = connectSFTP("/bin/sh", ["-c", "echo Welcome to this server; sleep 1"])
 check(problem { try chatty.client.start() }?.contains("啟動檔") == true, "text from a login script is explained"); chatty.close(); untilEnded(); ended = nil
 let refused = connectSFTP("/bin/sh", ["-c", "echo 'u@h: Permission denied (publickey).' >&2; echo 'ERROR: (gcloud.compute.ssh) [/usr/bin/ssh] exited with return code [255].' >&2; exit 255"])
 check(problem { try refused.client.start() } != nil, "failed login"); untilEnded()
 check(ended == .some("u@h: Permission denied (publickey)."), "failed login shows ssh's own message: \(String(describing: ended))")
 
+
+// Colors and workspaces
+for t in TerminalTheme.all { for c in HostColor.allCases {
+    let bg = c.tint(t.background)
+    check(bg != t.background && TerminalTheme.contrast(bg, t.foreground) >= 3.9, "\(t.id) on \(c.rawValue) stays readable: \(TerminalTheme.contrast(bg, t.foreground))")
+} }
+var colored = GroupTree([VaultGroup(path: "prod", color: .red), VaultGroup(path: "prod/db/x"), VaultGroup(path: "prod/web", color: .blue)])
+check(colored.color(of: "prod/db/x") == .red && colored.color(of: "prod/web") == .blue && colored.color(of: "") == nil && colored.color(of: "test") == nil, "groups pass on their color")
+try! colored.move("prod", to: "live"); check(colored.color(of: "live/db") == .red, "a moved group keeps its color")
+check((try? JSONDecoder().decode(VaultGroup.self, from: Data(#"{"path":"a","color":"mauve"}"#.utf8)))?.color == nil && (try? JSONDecoder().decode(AliasTags.self, from: Data(#"{"alias":"a","tags":["t"]}"#.utf8)))?.tags == ["t"], "unknown colors and older files load")
+var wh = Host(name: "h", kind: .gcloud); wh.address = "vm"; wh.color = .teal
+let ws = Workspace(name: "w", tabs: [.split(vertical: true, ratio: 0.3, first: .host(wh), second: .split(vertical: false, ratio: 0.5, first: .host(wh), second: .host(Host(name: "", kind: .local)))), .host(wh)], selected: 1)
+check((try? JSONDecoder().decode(Workspace.self, from: JSONEncoder().encode(ws))) == ws && ws.hosts.count == 4, "a workspace is stored whole")
+check(Workspace.ratio(.nan) == 0.5 && Workspace.ratio(7) == 0.9, "split ratios are limited")
 
 // Groups
 var folders = GroupTree([VaultGroup(path: " kafka / qa ", members: ["a", "b"]), VaultGroup(path: "web", members: ["a", "c"])])

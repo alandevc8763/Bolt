@@ -9,6 +9,7 @@ struct RemotePath: Hashable {
 
     var display: String { String(decoding: bytes, as: UTF8.self) }
     var name: String { String(decoding: bytes.split(separator: 0x2F).last ?? [0x2F], as: UTF8.self) }
+    var lastBytes: [UInt8] { Array(bytes.split(separator: 0x2F).last ?? []) }
     var isRoot: Bool { bytes == [0x2F] }
 
     /// Assumes an absolute path without a trailing slash, which is what REALPATH returns.
@@ -27,6 +28,11 @@ struct RemoteAttributes: Equatable {
     var isDirectory: Bool { type == 0o040000 }
     var isSymlink: Bool { type == 0o120000 }
     /// Servers may omit the type; only a known special file is refused.
+    /// As `ls` shows it.
+    var permissions: String {
+        guard let mode else { return "" }
+        return (0..<9).map { mode >> (8 - UInt32($0)) & 1 == 0 ? "-" : ["r", "w", "x"][$0 % 3] }.joined()
+    }
     var isRegular: Bool { type == 0o100000 || type == 0 }
 }
 
@@ -241,6 +247,9 @@ final class SFTPClient {
 
     func stat(_ p: RemotePath) throws -> RemoteAttributes { var r = try expect(send(.stat) { $0.string(p) }, .attrs); return try r.attributes() }
     func fstat(_ h: Data) throws -> RemoteAttributes { var r = try expect(send(.fstat) { $0.string(h) }, .attrs); return try r.attributes() }
+    func lstat(_ p: RemotePath) throws -> RemoteAttributes { var r = try expect(send(.lstat) { $0.string(p) }, .attrs); return try r.attributes() }
+    func rmdir(_ p: RemotePath) throws { try finish(send(.rmdir) { $0.string(p) }) }
+    func chmod(_ p: RemotePath, _ mode: UInt32) throws { try finish(send(.setstat) { $0.string(p); $0.mode(mode) }) }
     func mkdir(_ p: RemotePath) throws { try finish(send(.mkdir) { $0.string(p); $0.u32(0) }) }
     func remove(_ p: RemotePath) throws { try finish(send(.remove) { $0.string(p) }) }
     func chmod(_ h: Data, _ mode: UInt32) throws { try finish(send(.fsetstat) { $0.string(h); $0.mode(mode) }) }
@@ -263,7 +272,7 @@ final class SFTPClient {
 
     func close(_ h: Data) throws { try finish(send(.close) { $0.string(h) }) }
 
-    func list(_ directory: RemotePath) throws -> [RemoteEntry] {
+    func list(_ directory: RemotePath, resolvingLinks: Bool = true) throws -> [RemoteEntry] {
         var opened = try expect(send(.opendir) { $0.string(directory) }, .handle)
         let handle = Data(try opened.string())
         defer { _ = send(.close) { $0.string(handle) } }
@@ -279,6 +288,7 @@ final class SFTPClient {
                 entries.append(RemoteEntry(path: directory.appending(name), name: String(decoding: name, as: UTF8.self), attributes: a, isLink: a.isSymlink))
             }
         }
+        guard resolvingLinks else { return entries }
         // Resolve all links in one round trip.
         let links = entries.indices.filter { entries[$0].isLink }.map { i in (i, send(.stat) { $0.string(entries[i].path) }) }
         for (i, reply) in links {

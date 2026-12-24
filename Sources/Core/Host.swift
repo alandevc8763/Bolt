@@ -52,6 +52,8 @@ struct Host: Codable, Identifiable, Equatable {
     var name = ""
     var group = ""
     var tags: [String] = []
+    /// nil takes the color of the group.
+    var color: HostColor?
     var kind: HostKind = .ssh
 
     /// SSH hostname or alias, or GCE instance name.
@@ -103,6 +105,7 @@ struct Host: Codable, Identifiable, Equatable {
         name = try s(.name)
         group = try s(.group)
         tags = Tags.cleaned(try c.decodeIfPresent([String].self, forKey: .tags) ?? [])
+        color = try? c.decodeIfPresent(HostColor.self, forKey: .color)
         kind = try c.decode(HostKind.self, forKey: .kind)
         address = try s(.address)
         user = try s(.user)

@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum VaultSection: String, CaseIterable, Identifiable {
-    case hosts, keychain, forwards, snippets, scripts, knownHosts, logs
+    case hosts, workspaces, keychain, forwards, snippets, scripts, knownHosts, logs
     var id: String { rawValue }
     var label: String {
         switch self {
         case .hosts: return L("Hosts", "主機")
+        case .workspaces: return L("Workspaces", "工作區")
         case .keychain: return "Keychain"
         case .knownHosts: return "Known Hosts"
         case .forwards: return L("Forwarding", "轉發")
@@ -17,6 +18,7 @@ enum VaultSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .hosts: return "server.rack"
+        case .workspaces: return "rectangle.split.2x2"
         case .keychain: return "key"
         case .knownHosts: return "checkmark.shield"
         case .forwards: return "arrow.left.arrow.right"

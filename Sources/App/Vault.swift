@@ -17,6 +17,7 @@ struct VaultView: View {
             Group {
                 switch state.section {
                 case .hosts: HostsPage()
+                case .workspaces: WorkspacesPage()
                 case .keychain: KeychainPage()
                 case .knownHosts: KnownHostsPage()
                 case .forwards: ForwardsPage()
@@ -95,6 +96,8 @@ struct Card<Trailing: View>: View {
     @AppStorage("vaultList") private var list = false
     let title: String, detail: String, symbol: String, color: UIColor
     var selected = false, targeted = false, tags: [String] = []
+    /// Of the host or its group. The icon color already stands for the kind of connection.
+    var mark: HostColor?
     @ViewBuilder let trailing: Trailing
     @State private var hovering = false
 
@@ -118,7 +121,9 @@ struct Card<Trailing: View>: View {
             }
         }
         .padding(.horizontal, 11).padding(.vertical, list ? 5 : 10)
-        .background(.primary.opacity(hovering ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 11))
+        .background(alignment: .leading) { if let mark { mark.color.frame(width: 5) } }
+        .background((mark?.color ?? .primary).opacity(hovering ? 0.16 : mark == nil ? 0.06 : 0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.tint, lineWidth: selected || targeted ? 2 : 0))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -210,7 +215,8 @@ private struct GroupCard: View {
     var body: some View {
         let n = state.count(scope, in: path)
         Card(title: GroupTree.name(path), detail: scope == .hosts ? L("\(plural(n, "host"))", "\(n) 台主機") : L("\(plural(n, "snippet"))", "\(n) 個片段"),
-             symbol: "square.grid.2x2.fill", color: UIColor(red: 0.05, green: 0.33, blue: 0.52), targeted: targeted) {
+             symbol: "square.grid.2x2.fill", color: UIColor(red: 0.05, green: 0.33, blue: 0.52), targeted: targeted,
+             mark: scope == .hosts ? state.hostTree.color(of: path) : nil) {
             Button { state.groupEdit = GroupEdit(scope: scope, action: .rename(path)) } label: { Image(systemName: "pencil") }
                 .help(L("Rename", "重新命名")).accessibilityLabel(L("Rename", "重新命名"))
         }
@@ -224,6 +230,7 @@ private struct GroupCard: View {
             Button(L("New Subgroup…", "新增子群組…")) { state.groupEdit = GroupEdit(scope: scope, action: .create(parent: path, items: [])) }
             Button(L("Rename…", "重新命名…")) { state.groupEdit = GroupEdit(scope: scope, action: .rename(path)) }
             MoveMenu(scope: scope, items: ["g:" + path], from: GroupTree.parent(path), done: done)
+            if scope == .hosts { ColorMenu(items: ["g:" + path], current: state.hostTree.ownColor(of: path), inherit: GroupTree.parent(path).isEmpty ? L("None", "無") : L("Same as Parent Group", "跟隨上層群組")) }
             Divider()
             Button(L("Delete Group…", "刪除群組…"), role: .destructive) { dissolving = true }
         }
@@ -405,7 +412,7 @@ private struct HostsPage: View {
         let saved = targets.filter { $0.source == .saved }.map(\.host)
         let place = showsGroup && !v.host.group.isEmpty ? v.host.group.replacingOccurrences(of: "/", with: " › ") : ""
         return Card(title: v.host.displayName, detail: [place, v.detail].filter { !$0.isEmpty }.joined(separator: " · "),
-                    symbol: v.host.kind.symbol, color: v.host.kind.color, selected: selection.contains(v.id), tags: v.host.tags) {
+                    symbol: v.host.kind.symbol, color: v.host.kind.color, selected: selection.contains(v.id), tags: v.host.tags, mark: state.color(of: v.host)) {
             if v.source == .saved {
                 Button { state.editing = v.host } label: { Image(systemName: "pencil") }.help(L("Edit", "編輯")).accessibilityLabel(L("Edit", "編輯"))
             }
@@ -430,6 +437,7 @@ private struct HostsPage: View {
             }
             MoveMenu(scope: .hosts, items: ids, from: v.host.group) { selection = [] }
             TagMenu(items: ids, hosts: targets.map(\.host))
+            ColorMenu(items: ids, current: v.host.color, inherit: L("Same as Group", "跟隨群組"))
             if saved.count == targets.count {
                 Divider()
                 Button(saved.count == 1 ? L("Delete…", "刪除…") : L("Delete \(saved.count) Hosts…", "刪除 \(saved.count) 台…"), role: .destructive) { deleting = saved }

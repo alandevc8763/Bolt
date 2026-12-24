@@ -41,6 +41,9 @@ struct BoltApp: App {
                 Button(L("Import from AWS…", "從 AWS 匯入…")) { state.showAWSImport = true }
                 Button(L("Reload SSH Config", "重新讀取 SSH config")) { state.reloadSSHConfig() }
                 Divider()
+                Button(L("Save Workspace…", "儲存工作區…")) { state.workspaceEdit = WorkspaceEdit(action: .save) }.keyboardShortcut("s", modifiers: [.command, .option]).disabled(state.tabs.isEmpty)
+                Menu(L("Open Workspace", "開啟工作區")) { ForEach(state.workspaces) { w in Button(w.name) { state.open(w) } } }.disabled(state.workspaces.isEmpty)
+                Divider()
                 Button(L("Close Pane", "關閉窗格")) { state.closePane() }.keyboardShortcut("w")
             }
             CommandGroup(replacing: .saveItem) {}
@@ -54,6 +57,8 @@ struct BoltApp: App {
                 Button(L("Split Right", "向右分割")) { state.split(vertical: true) }.keyboardShortcut("d")
                 Button(L("Split Down", "向下分割")) { state.split(vertical: false) }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button(L("Next Pane", "下一個窗格")) { state.cyclePane() }.keyboardShortcut("]")
+                Toggle(L("Type in All Panes", "同步輸入到所有窗格"), isOn: Binding(get: { state.currentIndex.map { state.tabs[$0].syncInput } ?? false }, set: { _ in state.toggleSync() }))
+                    .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!state.canSync)
                 Divider()
                 Button(L("Send Break", "送出 Break")) { state.currentSession?.sendBreak() }
                     .keyboardShortcut("b", modifiers: [.command, .shift]).disabled(state.currentSession?.host.kind != .serial && state.currentSession?.host.kind != .telnet)

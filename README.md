@@ -19,7 +19,8 @@
 - **Your SSH config, unchanged**: Hosts in `~/.ssh/config` appear by themselves, and `ProxyCommand`, `Match` and agents keep working
 - **Groups and tags**: Nested groups, tags across groups, and import from Google Cloud and AWS
 - **Tabs, splits and ⌘K**: Paste a command, or find a host, snippet or script
-- **Files and forwarding**: SFTP that also works through IAP, and port forwards that reconnect by themselves
+- **Files and forwarding**: SFTP that also works through IAP, with resume, editing and copying between hosts, and port forwards that reconnect by themselves
+- **Many hosts at once**: workspaces, typing in all panes, and colors to tell production from test
 - **Automation**: Snippets, and Python, shell or JavaScript scripts that wait for output and reply
 - **Keychain**: Shared identities and key passphrases, kept in the macOS keychain and never synced
 - **Light and local**: A Swift app of under 5 MB, without Electron, accounts, sync or telemetry
@@ -62,7 +63,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 A specific version, another folder, or messages in Traditional Chinese:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.4.1
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.5.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```

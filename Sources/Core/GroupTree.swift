@@ -5,13 +5,16 @@ struct VaultGroup: Codable, Equatable {
     var path: String
     /// Things that cannot store their own group: aliases from ~/.ssh/config.
     var members: [String] = []
+    /// For everything inside that has no color of its own.
+    var color: HostColor?
 
-    init(path: String, members: [String] = []) { self.path = path; self.members = members }
+    init(path: String, members: [String] = [], color: HostColor? = nil) { self.path = path; self.members = members; self.color = color }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         path = try c.decode(String.self, forKey: .path)
         members = try c.decodeIfPresent([String].self, forKey: .members) ?? []
+        color = try? c.decodeIfPresent(HostColor.self, forKey: .color)
     }
 }
 
@@ -23,6 +26,7 @@ struct GroupTree: Equatable {
         for g in stored {
             let path = Self.normalized(g.path)
             insert(path)
+            if let color = g.color { setColor(color, of: path) }
             g.members.forEach { if group(of: $0).isEmpty { assign($0, to: path) } }
         }
     }
@@ -55,7 +59,15 @@ struct GroupTree: Equatable {
     func children(of parent: String) -> [String] { paths.filter { Self.parent($0) == parent } }
     func group(of member: String) -> String { groups.first { $0.members.contains(member) }?.path ?? "" }
 
+    func ownColor(of path: String) -> HostColor? { groups.first { $0.path == path }?.color }
+    /// Of the group itself, or the nearest one around it.
+    func color(of path: String) -> HostColor? { Self.trail(path).reversed().lazy.compactMap(ownColor).first }
+
     // MARK: Changing
+
+    mutating func setColor(_ color: HostColor?, of path: String) {
+        if let i = groups.firstIndex(where: { $0.path == path }) { groups[i].color = color }
+    }
 
     mutating func insert(_ path: String) {
         for p in Self.trail(path) where !has(p) { groups.append(VaultGroup(path: p)) }
@@ -87,7 +99,7 @@ struct GroupTree: Equatable {
     mutating func dissolve(_ path: String) { if !path.isEmpty { replace(path, with: Self.parent(path)) } }
 
     private mutating func replace(_ old: String, with new: String) {
-        self = GroupTree(groups.map { VaultGroup(path: Self.remap($0.path, from: old, to: new), members: $0.members) }.filter { !$0.path.isEmpty })
+        self = GroupTree(groups.map { VaultGroup(path: Self.remap($0.path, from: old, to: new), members: $0.members, color: $0.color) }.filter { !$0.path.isEmpty })
     }
 
     mutating func assign(_ member: String, to path: String) {

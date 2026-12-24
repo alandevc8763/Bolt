@@ -19,6 +19,8 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     let forward: Forward?
     @Published private(set) var forwardIsUp = false
     @Published private(set) var lastOutput = ""
+    /// From the host or its group.
+    @Published var tint: HostColor? { didSet { if tint != oldValue { Theme.apply(to: view, tint: tint) } } }
 
     init(host: Host, forward: Forward? = nil) {
         self.host = host
@@ -274,7 +276,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     func type(_ snippet: Snippet, run: Bool) -> Bool {
         guard state == .running,
               let text = snippet.input(run: run, bracketedPaste: view.terminal.bracketedPasteMode) else { return false }
-        view.send(txt: text)
+        view.sendAutomatically(text)
         return true
     }
 
@@ -301,7 +303,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 }
 
 extension Session: ScriptTerminal {
-    func scriptSend(_ text: String) { DispatchQueue.main.async { if self.state == .running { self.view.send(txt: text) } } }
+    func scriptSend(_ text: String) { DispatchQueue.main.async { if self.state == .running { self.view.sendAutomatically(text) } } }
     func scriptBreak() { DispatchQueue.main.async { self.sendBreak() } }
 
     func scriptScreen() -> String {
@@ -361,7 +363,24 @@ final class BoltTerminalView: LocalProcessTerminalView {
             return
         }
         super.send(source: source, data: data)
+        if !isAutomatic { onTyped?(data) }
     }
+
+    /// Keys and pasted text, but not what snippets, scripts or the terminal itself send.
+    var onTyped: ((ArraySlice<UInt8>) -> Void)?
+    private var isAutomatic = false
+
+    private func automatically(_ work: () -> Void) {
+        let before = isAutomatic
+        isAutomatic = true
+        work()
+        isAutomatic = before
+    }
+
+    func sendAutomatically(_ text: String) { automatically { send(txt: text) } }
+
+    /// Answers to the program's queries, mouse reports and focus changes come through here.
+    override func send(source: Terminal, data: ArraySlice<UInt8>) { automatically { super.send(source: source, data: data) } }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()

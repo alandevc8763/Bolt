@@ -24,6 +24,8 @@ You can also start a connection from the command line: `open -n -a /Applications
 | ⌘K | Search hosts, or type a command to run |
 | ⌘T / ⌘N | Local terminal / new host |
 | ⌘D / ⌘⇧D | Split right / down, using the same host |
+| ⌥⌘I | Type in all panes |
+| ⌥⌘S | Save a workspace |
 | ⌘] | Next pane |
 | ⌘⇧[ / ⌘⇧] / ⌘1–9 | Switch tabs |
 | ⌘W | Close the pane, also after its connection ended |
@@ -93,6 +95,14 @@ sendLine(askPassword("Device password"));
 
 "Script at Login" in the host editor runs a script on every connection, including reconnects. Scripts are plain text files in `~/Library/Application Support/Bolt/Scripts/`, so do not write passwords in them. A JavaScript loop that never calls one of these functions cannot be stopped; Python and shell scripts can.
 
+## Workspaces
+
+Open the hosts you use together, arrange them with splits and press ⌥⌘S. Open them all again from “Workspaces” in the vault, ⌘K or File → Open Workspace. A workspace holds hosts and layout, not what was on the screen, and connects with each host's current settings.
+
+## Typing in all panes
+
+In a split tab, ⌥⌘I sends typing, pasted text and snippets to every pane. An orange bar and borders show that it is on. Panes that have disconnected are skipped, and scripts still run only in their own pane.
+
 ## Vault and groups
 
 The Vault tab (⌘⇧K) is the home page. Choose hosts, keychain, forwarding, snippets, scripts, known hosts or logs on the left. Double-click a host to connect; every connection is a tab at the top.
@@ -102,6 +112,10 @@ The Vault tab (⌘⇧K) is the home page. Choose hosts, keychain, forwarding, sn
 - **Deleting a group** only removes the group. Its hosts and subgroups move up one level.
 - Hosts from `~/.ssh/config` can be grouped too. Bolt remembers this itself and never changes your SSH config.
 - **The search field** always searches all groups. You can also paste a connection command and press Enter.
+
+### Colors
+
+Right-click a host or group → “Color”, for example red for production. Hosts and groups inside follow it unless they have their own. The color shows on cards, tabs and the terminal background; icon colors still stand for the kind of connection.
 
 ### Tags
 
@@ -160,7 +174,11 @@ Highlighting only changes what you see, not what is copied, logged or read by sc
 - Data goes to a `.bolt-part-…` file first and gets its real name when complete. When replacing a file that belongs to someone else, or in a folder you cannot write to, the file itself is written to keep its owner, so an interruption leaves it incomplete.
 - Links to folders, named pipes and device files are skipped and listed.
 - This is a separate SSH connection, so you may have to enter a one-time code again, or a password that is not in the keychain.
-- Resuming, deleting, renaming and changing permissions are not supported; use the terminal.
+- **Organizing**: right-click to rename, delete or change permissions; the “⋯” menu creates folders. Deleting removes files from the server for good, so Bolt asks first.
+- **Resuming**: after a dropped connection or a cancel, “Resume” reconnects and goes on where it stopped. The unfinished part is kept as `.bolt-part-…` and removed when you clear the transfer with ✕ or disconnect SFTP. Transfers cannot be resumed after quitting Bolt.
+- **Editing**: right-click → “Edit” opens the file in a text editor and uploads it on every save. If the file was changed on the server meanwhile, Bolt asks first. The limit is 20 MB per file; change the editor in “⋯” → “Choose Editor…”.
+- **Copying to another host**: right-click → “Copy to Another Host…”, then pick the host and folder. Files pass through this Mac without being stored, so the hosts need not reach each other.
+- **SCP**: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.
 
 ## Port forwarding
 

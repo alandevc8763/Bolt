@@ -20,6 +20,9 @@ struct Palette: View {
             out.append(Item(id: h.id.uuidString + h.address, title: h.displayName, detail: h.subtitle, symbol: h.kind.symbol) { state.open(h) })
             if out.count == 40 { break }
         }
+        for w in state.workspaces where q.isEmpty || w.matches(q) {
+            out.append(Item(id: w.id.uuidString, title: w.name, detail: L("Open workspace", "開啟工作區"), symbol: "rectangle.split.2x2") { state.open(w) })
+        }
         if state.currentSession?.isLive == true {
             for s in state.snippets where q.isEmpty || s.matches(q) {
                 out.append(Item(id: s.id.uuidString, title: s.displayName, detail: L("Run snippet", "執行片段"), symbol: "text.badge.plus") { state.send(s, run: true) })

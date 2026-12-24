@@ -19,7 +19,8 @@
 - **沿用你的 SSH config**:自動列出 `~/.ssh/config` 的主機,`ProxyCommand`、`Match` 和 agent 照常運作
 - **群組與標籤**:群組可以有子群組,標籤可以跨群組篩選,也能從 Google Cloud 和 AWS 匯入
 - **分頁、分割畫面與 ⌘K**:貼上指令就能執行,也能搜尋主機、片段和腳本
-- **檔案與轉發**:SFTP 也能經由 IAP 使用,port forwarding 斷線會自動重連
+- **檔案與轉發**:SFTP 也能經由 IAP 使用,可續傳、直接編輯和主機間複製,port forwarding 斷線會自動重連
+- **多台主機**:工作區、同步輸入,以及用顏色區分正式與測試環境
 - **自動化**:指令片段,以及能等待輸出再回應的 Python、Shell、JavaScript 腳本
 - **Keychain**:多台主機共用身分、記住金鑰密語,存在 macOS 鑰匙圈,不會同步
 - **輕巧、只在本機**:不到 5 MB 的 Swift App,沒有 Electron、帳號、同步或遙測
@@ -62,7 +63,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 指定版本,或安裝到其他資料夾:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.4.1
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.5.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 ```
 

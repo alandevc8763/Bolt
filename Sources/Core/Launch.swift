@@ -86,11 +86,40 @@ struct Launch: Hashable {
     }
 
     /// The same connection, but speaking SFTP on standard input and output.
-    static func sftp(_ host: Host) throws -> Launch {
+    static func sftp(_ host: Host) throws -> Launch { try files(host, scp: nil) }
+
+    /// The same connection, running `scp` on the server for one transfer.
+    static func scp(_ host: Host, upload: Bool, path: String) throws -> Launch {
+        var path = path.trimmed
+        if path.isEmpty || path == "~" { path = "." }
+        // Quoting would keep the remote shell from expanding "~", and relative paths start there anyway.
+        if path.hasPrefix("~/") { path = "./" + path.dropFirst(2) } else if path.hasPrefix("-") { path = "./" + path }
+        guard !path.contains(where: \.isNewline) else { throw LaunchError(L("The path cannot contain line breaks", "路徑不能包含換行")) }
+        // With -d, uploading to a folder that does not exist fails instead of creating a file by that name.
+        return try files(host, scp: "scp -r \(upload ? "-d -t" : "-f") " + ShellWords.quote(path))
+    }
+
+    /// What ssh takes as host and remote command, skipping its options.
+    static func sshOperands(_ args: some Sequence<String>) -> [String] {
+        var out: [String] = [], rest = Array(args)[...]
+        while let a = rest.popFirst() {
+            if out.count > 1 { out.append(a) } // inside the remote command
+            else if a == "--" { out += rest; break }
+            else if a.hasPrefix("-"), a.count > 1 {
+                let value = a.dropFirst().firstIndex { "BbcDEeFIiJLlmOoPpQRSWw".contains($0) }
+                if let value, a.index(after: value) == a.endIndex { rest = rest.dropFirst() }
+            } else { out.append(a) }
+        }
+        return out
+    }
+
+    private static func files(_ host: Host, scp command: String?) throws -> Launch {
         // First, because ssh keeps the first value it sees. With -s in front, a remote command
         // hidden in the user's arguments becomes an unknown subsystem name and is never run.
+        // scp has no such protection, so there such arguments are refused.
         let flags = ["-T", "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
-                     "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-s"]
+                     "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"] + (command == nil ? ["-s"] : [])
+        let tail = command ?? "sftp"
         var host = host
         host.remoteCommand = ""
         var launch: Launch
@@ -107,7 +136,8 @@ struct Launch: Hashable {
         }
         switch (launch.program as NSString).lastPathComponent {
         case "ssh":
-            launch.args = flags + launch.args + ["sftp"]
+            guard command == nil || sshOperands(launch.args).count == 1 else { throw LaunchError(unsupported) }
+            launch.args = flags + launch.args + [tail]
         case "gcloud":
             let separator = launch.args.firstIndex(of: "--") ?? launch.args.count
             let own = launch.args[..<separator], ssh = launch.args[separator...].dropFirst()
@@ -115,7 +145,8 @@ struct Launch: Hashable {
                   !own.contains(where: { $0.hasPrefix("--command") || $0 == "--dry-run" || $0 == "--container" || $0.hasPrefix("--container=") }) else {
                 throw LaunchError(unsupported)
             }
-            launch.args = own + ["--"] + flags + ssh + ["sftp"]
+            guard command == nil || sshOperands(ssh).isEmpty else { throw LaunchError(unsupported) }
+            launch.args = own + ["--"] + flags + ssh + [tail]
         default: throw LaunchError(unsupported)
         }
         return launch

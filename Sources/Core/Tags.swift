@@ -1,7 +1,7 @@
 import Foundation
 
-/// Tags of an alias from ~/.ssh/config, which Bolt never writes to.
-struct AliasTags: Codable { var alias: String, tags: [String] }
+/// Tags and color of an alias from ~/.ssh/config, which Bolt never writes to.
+struct AliasTags: Codable, Equatable { var alias: String, tags: [String] = [], color: HostColor? = nil }
 
 enum Tags {
     /// Trimmed, without duplicates (ignoring case), in the given order.

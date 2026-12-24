@@ -11,8 +11,9 @@ struct MainView: View {
             TabStrip()
             Divider()
             if let i = state.currentIndex {
+                if state.tabs[i].syncInput { SyncBar(count: state.tabs[i].root.sessions.filter(\.isLive).count) }
                 HStack(spacing: 0) {
-                    PaneView(pane: state.tabs[i].root, focused: state.tabs[i].focused, multiple: state.tabs[i].root.sessions.count > 1)
+                    PaneView(pane: state.tabs[i].root, focused: state.tabs[i].focused, multiple: state.tabs[i].root.sessions.count > 1, sync: state.tabs[i].syncInput)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if state.showTools {
                         PanelDivider(width: $toolsWidth)
@@ -28,6 +29,8 @@ struct MainView: View {
         .sheet(item: $state.editingSnippet) { SnippetEditor(snippet: $0) }
         .sheet(item: $state.editingScript) { ScriptEditor(script: $0) }
         .sheet(item: $state.editingForward) { ForwardEditor(forward: $0) }
+        .sheet(item: $state.workspaceEdit) { WorkspaceNameSheet(edit: $0) }
+        .sheet(item: $state.copyRequest, onDismiss: { state.pruneBrowsers() }) { CopySheet(request: $0) }
         .sheet(item: $state.shownTunnel) { TunnelTerminal(session: $0) }
         .overlay { if state.showPalette { Palette() } }
         .sheet(item: $state.editing) { HostEditor(host: $0) }
@@ -69,6 +72,9 @@ struct TabStrip: View {
             UpdateButton()
             if !state.showsVault {
                 icon(L("Split Right ⌘D", "向右分割 ⌘D"), "rectangle.split.2x1") { state.split(vertical: true) }
+                if state.canSync {
+                    icon(L("Type in All Panes ⌥⌘I", "同步輸入到所有窗格 ⌥⌘I"), "keyboard.badge.ellipsis") { state.toggleSync() }
+                }
                 icon(L("Snippets, scripts, forwarding and files", "Snippets、腳本、轉發與檔案"), "sidebar.right") { state.showTools.toggle() }
             }
         }
@@ -82,6 +88,23 @@ struct TabStrip: View {
     private func icon(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 28, height: 28).contentShape(Rectangle()) }
             .foregroundStyle(.secondary).help(title).accessibilityLabel(title)
+    }
+}
+
+/// Typing into several machines at once must be impossible to overlook.
+private struct SyncBar: View {
+    @EnvironmentObject var state: AppState
+    let count: Int
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "keyboard")
+            Text(L("Everything you type goes to all \(plural(count, "pane"))", "你輸入的內容會同時送到 \(count) 個窗格")).fontWeight(.medium)
+            Spacer()
+            Button(L("Stop ⌥⌘I", "停止 ⌥⌘I")) { state.toggleSync() }
+        }
+        .font(.callout).padding(.horizontal, 12).padding(.vertical, 5)
+        .foregroundStyle(.black).background(UIColor(red: 0.98, green: 0.70, blue: 0.20))
+        .environment(\.colorScheme, .light)
     }
 }
 
@@ -146,8 +169,8 @@ struct TabItem: View {
         }
         .font(.callout)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(selected ? UIColor.primary.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .foregroundStyle(selected ? .primary : .secondary)
+        .background(session.tint?.color.opacity(selected ? 0.5 : 0.24) ?? (selected ? UIColor.primary.opacity(0.14) : .clear), in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(selected || session.tint != nil ? .primary : .secondary)
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .help(session.title)
@@ -165,34 +188,29 @@ struct TabItem: View {
 // MARK: Panes
 
 struct PaneView: View {
-    let pane: Pane, focused: UUID, multiple: Bool
+    @EnvironmentObject var state: AppState
+    let pane: Pane, focused: UUID, multiple: Bool, sync: Bool
 
     var body: some View {
         switch pane {
         case .leaf(let s):
-            SessionView(session: s, dimmed: multiple && s.id != focused).id(s.id)
-        case .split(_, let vertical, let a, let b):
-            if vertical {
-                HSplitView { child(a); child(b) }
-            } else {
-                VSplitView { child(a); child(b) }
-            }
+            SessionView(session: s, dimmed: multiple && !sync && s.id != focused, sync: sync).id(s.id)
+        case .split(let id, let vertical, let ratio, let a, let b):
+            SplitPane(vertical: vertical, ratio: ratio) { state.resize(id, to: $0) } first: { child(a) } second: { child(b) }.id(id)
         }
     }
 
-    private func child(_ p: Pane) -> some View {
-        PaneView(pane: p, focused: focused, multiple: multiple)
-            .frame(minWidth: 120, maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
-    }
+    private func child(_ p: Pane) -> AnyView { AnyView(PaneView(pane: p, focused: focused, multiple: multiple, sync: sync)) }
 }
 
 struct SessionView: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var session: Session
-    let dimmed: Bool
+    let dimmed: Bool, sync: Bool
 
     var body: some View {
         VStack(spacing: 0) {
+            if let c = session.tint { c.color.frame(height: 3) }
             TerminalHost(view: session.view)
                 .padding(.leading, 8).padding(.top, 6)
                 .opacity(dimmed ? 0.6 : 1)
@@ -207,7 +225,8 @@ struct SessionView: View {
                 .font(.callout).padding(10).background(.primary.opacity(0.08))
             }
         }
-        .background(UIColor(nsColor: Theme.background))
+        .background(UIColor(nsColor: Theme.background(session.tint)))
+        .overlay { if sync, session.state == .running { Rectangle().strokeBorder(UIColor(red: 0.98, green: 0.70, blue: 0.20), lineWidth: 2).allowsHitTesting(false) } }
     }
 }
 

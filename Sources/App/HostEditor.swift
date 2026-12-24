@@ -19,6 +19,7 @@ struct HostEditor: View {
                     }
                     TextField(L("Name", "名稱"), text: $host.name, prompt: Text(L("Optional", "選填")))
                     GroupField(scope: .hosts, path: $host.group)
+                    Picker(L("Color", "顏色"), selection: $host.color) { ColorChoices(inherit: L("Same as Group", "跟隨群組")) }
                     TextField(L("Tags", "標籤"), text: $tagText, prompt: Text(L("Optional, separated by commas", "選填,用逗號分隔")))
                 }
                 switch host.kind {
