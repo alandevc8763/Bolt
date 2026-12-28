@@ -722,7 +722,9 @@ try! FileManager.default.createDirectory(at: lf, withIntermediateDirectories: tr
 try! Data("abc".utf8).write(to: lf.appendingPathComponent("檔 1.txt")); try! LocalFolder.create("sub", in: lf)
 symlink("sub", lf.appendingPathComponent("link").path); symlink("gone", lf.appendingPathComponent("broken").path)
 let ll = FileRow.sorted(try! LocalFolder.list(lf))
-check(ll.map(\.name) == ["link", "sub", "檔 1.txt", "broken"] && ll[0].isLink && ll[0].isFolder && !ll[3].isFolder && !ll[3].isRegular && ll[2].size == 3 && ll[2].permissions.hasPrefix("rw"), "local folder: \(ll.map(\.name))")
+// Where Chinese names go among Latin ones depends on the language of the system.
+let broken = ll.first { $0.name == "broken" }, plain = ll.first { $0.name == "檔 1.txt" }
+check(ll.count == 4 && ll.prefix(2).map(\.name) == ["link", "sub"] && ll[0].isLink && ll[0].isFolder && broken?.isFolder == false && broken?.isRegular == false && plain?.size == 3 && plain?.permissions.hasPrefix("rw") == true, "local folder: \(ll.map(\.name))")
 check((try? LocalFolder.create("sub", in: lf)) == nil && (try? LocalFolder.create("../x", in: lf)) == nil && (try? LocalFolder.create("", in: lf)) == nil, "bad folder names are refused")
 try! Data("z".utf8).write(to: lf.appendingPathComponent("b.txt"))
 check((try? LocalFolder.rename(lf.appendingPathComponent("b.txt"), to: "檔 1.txt")) == nil && (try? Data(contentsOf: lf.appendingPathComponent("檔 1.txt"))) == Data("abc".utf8), "local rename never replaces")
