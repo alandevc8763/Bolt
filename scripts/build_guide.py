@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Makes the web pages of the user guide from docs/GUIDE.md and docs/GUIDE_TW.md.
 
-Run it after changing a guide. With --check it changes nothing and fails if a page is out of date.
+Run it after changing a guide, docs/site.css or docs/site.js. With --check it changes nothing and fails if a page is out of date.
 It knows only the Markdown the guides use: headings, paragraphs, lists, tables, code, bold and links.
 """
+import hashlib
 import html
 import re
 import sys
@@ -19,7 +20,17 @@ WIDE = {",": "，", ";": "；", ":": "：", "?": "？"}
 def prose(text):
     """Escapes text, with full-width punctuation beside Chinese."""
     text = re.sub(rf"(?<={CJK})[,;:?]|[,;:?](?={CJK})", lambda m: WIDE[m[0]], text)
-    return html.escape(text, quote=False)
+    return html.escape(text, quote=False).replace("&lt;kbd&gt;", "<kbd>").replace("&lt;/kbd&gt;", "</kbd>")
+
+
+def keys(text):
+    """Shortcuts such as ⌘⇧K look like keys."""
+    return re.sub(r"[⌘⌥⇧]+(?:1–9|[A-Z=\[\],]|-(?!\w))", r"<kbd>\g<0></kbd>", text)
+
+
+def versioned(name):
+    """The address changes with the file, so browsers never pair a new page with an old copy of it."""
+    return f"{name}?v={hashlib.sha256((ROOT / 'docs' / name).read_bytes()).hexdigest()[:8]}"
 
 
 def target(url):
@@ -36,7 +47,9 @@ def inline(text):
         if part.startswith("`") and len(part) > 2:
             out.append(f"<code>{html.escape(part[1:-1], quote=False)}</code>")
         else:
-            part = prose(part)
+            if out and re.search(CJK, text): # also right after code
+                part = re.sub(r"^[,;:](?=\S|$)", lambda m: WIDE[m[0]], part)
+            part = keys(prose(part))
             part = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: f'<a href="{target(m[2])}">{m[1]}</a>', part)
             out.append(part)
     return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", "".join(out)) # may contain code
@@ -76,6 +89,8 @@ def convert(source):
             while end < len(lines) and lines[end].startswith("|"):
                 end += 1
             head = "".join(f"<th>{c}</th>" for c in cells(line))
+            if cells(line)[0] in ("Keys", "按鍵"):
+                lines[i + 2:end] = [re.sub(r"^\| (Tab|Enter) ", r"| <kbd>\1</kbd> ", x) for x in lines[i + 2:end]]
             body = "\n".join("<tr>" + "".join(f"<td>{c}</td>" for c in cells(r)) + "</tr>" for r in lines[i + 2:end])
             out.append(f'<div class="table"><table>\n<thead><tr>{head}</tr></thead>\n<tbody>\n{body}\n</tbody>\n</table></div>')
             i = end
@@ -122,7 +137,7 @@ def page(source_name, language):
   <link rel="alternate" hreflang="en" href="{SITE}guide/">
   <link rel="alternate" hreflang="zh-Hant" href="{SITE}zh-Hant/guide/">
   <link rel="icon" href="{up}img/icon.png">
-  <link rel="stylesheet" href="{up}site.css">
+  <link rel="stylesheet" href="{up}{versioned("site.css")}">
   <meta name="theme-color" content="#0e1014">
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{description}">
@@ -161,7 +176,7 @@ def page(source_name, language):
       <a href="{REPO}/issues">{t("Report a problem", "回報問題")}</a>
     </div>
   </footer>
-  <script src="{up}site.js"></script>
+  <script src="{up}{versioned("site.js")}"></script>
 </body>
 </html>
 """
@@ -169,8 +184,11 @@ def page(source_name, language):
 
 def main():
     stale = []
-    for source, language in (("GUIDE.md", "en"), ("GUIDE_TW.md", "zh-Hant")):
-        name, text = page(source, language)
+    pages = [page("GUIDE.md", "en"), page("GUIDE_TW.md", "zh-Hant")]
+    for name in ("index.html", "zh-Hant/index.html"): # written by hand, except for these addresses
+        text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+        pages.append((name, re.sub(r"(site\.(?:css|js))(?:\?v=\w+)?(?=\")", lambda m: versioned(m[1]), text)))
+    for name, text in pages:
         file = ROOT / "docs" / name
         if file.exists() and file.read_text(encoding="utf-8") == text:
             continue
@@ -180,7 +198,7 @@ def main():
             file.write_text(text, encoding="utf-8")
     if stale and "--check" in sys.argv:
         raise SystemExit(f"Out of date: {', '.join(stale)}. Run python3 scripts/build_guide.py")
-    print("Guide pages:", ", ".join(stale) + " written" if stale else "up to date")
+    print("Web pages:", ", ".join(stale) + " written" if stale else "up to date")
 
 
 main()

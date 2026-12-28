@@ -10,7 +10,7 @@
   <link rel="alternate" hreflang="en" href="https://alandevc8763.github.io/Bolt/guide/">
   <link rel="alternate" hreflang="zh-Hant" href="https://alandevc8763.github.io/Bolt/zh-Hant/guide/">
   <link rel="icon" href="../img/icon.png">
-  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../site.css?v=a5fea170">
   <meta name="theme-color" content="#0e1014">
   <meta property="og:title" content="Bolt Guide">
   <meta property="og:description" content="Every feature of Bolt, all shortcuts and the script functions.">
@@ -72,7 +72,7 @@
 <tr><td>Local terminal</td><td>Your login shell</td></tr>
 </tbody>
 </table></div>
-<p>Paste a command into ⌘K or the search bar of the vault and press Enter to open New Host. Bolt recognizes <code>gcloud compute ssh …</code>, <code>aws ssm start-session …</code>, <code>ssh …</code> and <code>user@host</code>, and fills in the matching fields; nothing is saved until you click Save. A command with a remote command, variables or options Bolt does not know is kept whole as a custom command. To connect just once, choose "Connect Without Saving" in ⌘K.</p>
+<p>Paste a command into <kbd>⌘K</kbd> or the search bar of the vault and press Enter to open New Host. Bolt recognizes <code>gcloud compute ssh …</code>, <code>aws ssm start-session …</code>, <code>ssh …</code> and <code>user@host</code>, and fills in the matching fields; nothing is saved until you click Save. A command with a remote command, variables or options Bolt does not know is kept whole as a custom command. To connect just once, choose "Connect Without Saving" in <kbd>⌘K</kbd>.</p>
 <p>"Test Connection" at the bottom left really logs in and disconnects again. It shows a green OK, or the reason it failed.</p>
 <ul>
 <li>SSH and gcloud only log in: no shell is opened and "Run After Login" is not run. As with any first connection, <code>gcloud</code> may add your SSH public key to the project or VM.</li>
@@ -85,24 +85,24 @@
 <div class="table"><table>
 <thead><tr><th>Keys</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>⌘K</td><td>Search hosts, or paste a connection command to add one</td></tr>
-<tr><td>⌘T / ⌘N</td><td>Local terminal / new host</td></tr>
-<tr><td>⌘D / ⌘⇧D</td><td>Split right / down, using the same host</td></tr>
-<tr><td>⌥⌘I</td><td>Type in all panes</td></tr>
-<tr><td>⌥⌘S</td><td>Save a workspace</td></tr>
-<tr><td>⌘]</td><td>Next pane</td></tr>
-<tr><td>⌘⇧[ / ⌘⇧] / ⌘1–9</td><td>Switch tabs</td></tr>
-<tr><td>⌘W</td><td>Close the pane, also after its connection ended</td></tr>
-<tr><td>Tab</td><td>List subcommands or options</td></tr>
-<tr><td>⌘F</td><td>Search the output</td></tr>
-<tr><td>⌘⇧L</td><td>Start or stop recording</td></tr>
-<tr><td>⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E</td><td>Snippets / scripts / forwarding / files panel</td></tr>
-<tr><td>⌥⌘E</td><td>Files in two columns</td></tr>
-<tr><td>⌘,</td><td>Settings (language, theme, font, highlighting)</td></tr>
-<tr><td>⌘⇧H</td><td>Turn keyword highlighting on or off</td></tr>
-<tr><td>⌘⇧K</td><td>Back to the vault</td></tr>
-<tr><td>⌘⇧B</td><td>Send Break (Telnet, serial)</td></tr>
-<tr><td>Enter</td><td>Reconnect after a connection ended</td></tr>
+<tr><td><kbd>⌘K</kbd></td><td>Search hosts, or paste a connection command to add one</td></tr>
+<tr><td><kbd>⌘T</kbd> / <kbd>⌘N</kbd></td><td>Local terminal / new host</td></tr>
+<tr><td><kbd>⌘D</kbd> / <kbd>⌘⇧D</kbd></td><td>Split right / down, using the same host</td></tr>
+<tr><td><kbd>⌥⌘I</kbd></td><td>Type in all panes</td></tr>
+<tr><td><kbd>⌥⌘S</kbd></td><td>Save a workspace</td></tr>
+<tr><td><kbd>⌘]</kbd></td><td>Next pane</td></tr>
+<tr><td><kbd>⌘⇧[</kbd> / <kbd>⌘⇧]</kbd> / <kbd>⌘1–9</kbd></td><td>Switch tabs</td></tr>
+<tr><td><kbd>⌘W</kbd></td><td>Close the pane, also after its connection ended</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>List subcommands or options</td></tr>
+<tr><td><kbd>⌘F</kbd></td><td>Search the output</td></tr>
+<tr><td><kbd>⌘⇧L</kbd></td><td>Start or stop recording</td></tr>
+<tr><td><kbd>⌘⇧S</kbd> / <kbd>⌘⇧J</kbd> / <kbd>⌘⇧F</kbd> / <kbd>⌘⇧E</kbd></td><td>Snippets / scripts / forwarding / files panel</td></tr>
+<tr><td><kbd>⌥⌘E</kbd></td><td>Files in two columns</td></tr>
+<tr><td><kbd>⌘,</kbd></td><td>Settings (language, theme, font, highlighting)</td></tr>
+<tr><td><kbd>⌘⇧H</kbd></td><td>Turn keyword highlighting on or off</td></tr>
+<tr><td><kbd>⌘⇧K</kbd></td><td>Back to the vault</td></tr>
+<tr><td><kbd>⌘⇧B</kbd></td><td>Send Break (Telnet, serial)</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Reconnect after a connection ended</td></tr>
 </tbody>
 </table></div>
 <h2 id="reconnecting-terminals"><a href="#reconnecting-terminals">Reconnecting terminals</a></h2>
@@ -112,7 +112,7 @@
 <li><strong>Bolt does not reconnect</strong> after you log out (including <code>exit</code> and <code>~.</code>), when the first connection fails, when the login is refused or the host key does not match, or when a password is needed and nobody answers. After about 15 minutes without success it pauses until the network returns.</li>
 <li><strong>SSM idle timeouts</strong> reconnect once. If nothing is typed after that, the next timeout is final.</li>
 <li><strong>Work is not repeated</strong>: hosts with a login script, or with a “Run After Login” command that does more than open a shell, do not reconnect unless you turn it on. Pasted commands that contain a remote command never do.</li>
-<li><strong>Typing in all panes</strong> turns off when a pane reconnects. Check the panes, then press ⌥⌘I again.</li>
+<li><strong>Typing in all panes</strong> turns off when a pane reconnects. Check the panes, then press <kbd>⌥⌘I</kbd> again.</li>
 <li><strong>Noticing a drop</strong>: Bolt adds <code>ServerAliveInterval=30</code> for saved SSH and gcloud hosts, so a dead connection is noticed within about two minutes. If the host's options or <code>~/.ssh/config</code> mention <code>ServerAlive…</code>, yours is used. Pasted <code>ssh</code> and <code>gcloud</code> commands are not changed, so there a silent network loss can take longer to notice.</li>
 <li><strong>Turning it off</strong>: Settings → General for all hosts, or the host editor for one.</li>
 </ul>
@@ -134,9 +134,9 @@
 <li><strong>Still left to the shell</strong>: commands with <code>sudo</code>, variables or <code>~</code>, shells on another machine or user you went on to (judged by <code>user@host</code> in the prompt), and hosts with a login script or a command after login (except <code>tmux</code>).</li>
 </ul>
 <h2 id="snippets"><a href="#snippets">Snippets</a></h2>
-<p>⌘⇧S opens the panel. ▶ runs a snippet in the current terminal; the button next to it inserts the text without pressing Enter. Right-click to send it to every pane of the tab. Snippets can also be searched and run from ⌘K. Snippets with several lines are sent line by line.</p>
+<p><kbd>⌘⇧S</kbd> opens the panel. ▶ runs a snippet in the current terminal; the button next to it inserts the text without pressing Enter. Right-click to send it to every pane of the tab. Snippets can also be searched and run from <kbd>⌘K</kbd>. Snippets with several lines are sent line by line.</p>
 <h2 id="scripts"><a href="#scripts">Scripts</a></h2>
-<p>⌘⇧J opens the panel. Scripts can be written in Python, shell or JavaScript, with the same functions:</p>
+<p><kbd>⌘⇧J</kbd> opens the panel. Scripts can be written in Python, shell or JavaScript, with the same functions:</p>
 <pre><code>from bolt import *
 import re
 
@@ -180,11 +180,11 @@ sendLine(askPassword("Device password"));</code></pre>
 </ul>
 <p>"Script at Login" in the host editor runs a script on every connection, including reconnects. Scripts are plain text files in <code>~/Library/Application Support/Bolt/Scripts/</code>, so do not write passwords in them. A JavaScript loop that never calls one of these functions cannot be stopped; Python and shell scripts can.</p>
 <h2 id="workspaces"><a href="#workspaces">Workspaces</a></h2>
-<p>Open the hosts you use together, arrange them with splits and press ⌥⌘S. Open them all again from “Workspaces” in the vault, ⌘K or File → Open Workspace. A workspace holds hosts and layout, not what was on the screen, and connects with each host's current settings.</p>
+<p>Open the hosts you use together, arrange them with splits and press <kbd>⌥⌘S</kbd>. Open them all again from “Workspaces” in the vault, <kbd>⌘K</kbd> or File → Open Workspace. A workspace holds hosts and layout, not what was on the screen, and connects with each host's current settings.</p>
 <h2 id="typing-in-all-panes"><a href="#typing-in-all-panes">Typing in all panes</a></h2>
-<p>In a split tab, ⌥⌘I sends typing, pasted text and snippets to every pane. An orange bar and borders show that it is on. Panes that have disconnected are skipped, and scripts still run only in their own pane.</p>
+<p>In a split tab, <kbd>⌥⌘I</kbd> sends typing, pasted text and snippets to every pane. An orange bar and borders show that it is on. Panes that have disconnected are skipped, and scripts still run only in their own pane.</p>
 <h2 id="vault-and-groups"><a href="#vault-and-groups">Vault and groups</a></h2>
-<p>The Vault tab (⌘⇧K) is the home page. Choose hosts, keychain, forwarding, snippets, scripts, known hosts or logs on the left. Double-click a host to connect; every connection is a tab at the top.</p>
+<p>The Vault tab (<kbd>⌘⇧K</kbd>) is the home page. Choose hosts, keychain, forwarding, snippets, scripts, known hosts or logs on the left. Double-click a host to connect; every connection is a tab at the top.</p>
 <ul>
 <li><strong>Groups</strong> can contain groups. Click to open one, and use the path at the top to go back. Typing <code>kafka/qa</code> in the Group field of a host or snippet creates them too.</li>
 <li><strong>To move hosts</strong>, drag cards onto a group, or right-click and choose Move to Group. ⌘-click selects several.</li>
@@ -213,26 +213,26 @@ sendLine(askPassword("Device password"));</code></pre>
 <h2 id="aws-ssm"><a href="#aws-ssm">AWS SSM</a></h2>
 <p>Needs the <a href="https://aws.amazon.com/cli/">AWS CLI</a> and the Session Manager plugin (<code>brew install --cask session-manager-plugin</code>).</p>
 <ul>
-<li>Paste <code>aws ssm start-session --target i-… --region … --profile …</code> into ⌘K and press Enter to fill in the fields.</li>
+<li>Paste <code>aws ssm start-session --target i-… --region … --profile …</code> into <kbd>⌘K</kbd> and press Enter to fill in the fields.</li>
 <li>File → Import from AWS… lists instances managed by Systems Manager and needs <code>ssm:DescribeInstanceInformation</code>. With <code>ec2:DescribeInstances</code>, their Name tags are shown.</li>
 <li>Forwards can go to the instance itself or to another host it can reach, such as RDS. They reconnect after an idle timeout.</li>
 <li>Sessions start in <code>sh</code>. For bash, put <code>bash -l</code> in "Run After Login".</li>
 <li>Bolt tells you when credentials have expired. It never saves or renews them.</li>
 </ul>
-<p>SSM itself cannot transfer files. If the instance runs sshd and you have a key, add this to <code>~/.ssh/config</code> and enter <code>ssh ec2-user@i-…</code> in ⌘K; the files panel then works:</p>
+<p>SSM itself cannot transfer files. If the instance runs sshd and you have a key, add this to <code>~/.ssh/config</code> and enter <code>ssh ec2-user@i-…</code> in <kbd>⌘K</kbd>; the files panel then works:</p>
 <pre><code>Host i-* mi-*
     ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile my-profile --region ap-northeast-1</code></pre>
 <h2 id="language-appearance-and-highlighting"><a href="#language-appearance-and-highlighting">Language, appearance and highlighting</a></h2>
-<p>Settings (⌘,) → General sets the language: same as the system, English or 繁體中文. It takes effect the next time Bolt opens. Everything else applies to open terminals at once.</p>
+<p>Settings (<kbd>⌘,</kbd>) → General sets the language: same as the system, English or 繁體中文. It takes effect the next time Bolt opens. Everything else applies to open terminals at once.</p>
 <ul>
 <li><strong>Themes</strong>: Bolt, Dracula, Tokyo Night, Nord, Gruvbox, Solarized Dark / Light and GitHub Light. The interface turns dark or light to match.</li>
 <li><strong>Your own colors</strong>: “New Theme…” starts from a copy of the current theme; change the background, text, accent and the 16 terminal colors. “Import…” reads iTerm2 color schemes (<code>.itermcolors</code>). Right-click a theme to duplicate or export it; your own themes can also be edited and deleted.</li>
-<li><strong>Font</strong>: any installed monospaced font. ⌘= / ⌘- also change the size.</li>
-<li><strong>Highlighting</strong> marks errors, warnings, successes and IP addresses. A rule is a list of keywords separated by commas (any case, whole words in English) or a regular expression. ⌘⇧H turns it all on or off.</li>
+<li><strong>Font</strong>: any installed monospaced font. <kbd>⌘=</kbd> / <kbd>⌘-</kbd> also change the size.</li>
+<li><strong>Highlighting</strong> marks errors, warnings, successes and IP addresses. A rule is a list of keywords separated by commas (any case, whole words in English) or a regular expression. <kbd>⌘⇧H</kbd> turns it all on or off.</li>
 </ul>
 <p>Highlighting only changes what you see, not what is copied, logged or read by scripts. Text that a program colored itself is left alone. A keyword split by a line wrap is not marked. Regular expressions that are too slow are paused and marked in Settings.</p>
 <h2 id="file-transfer-sftp"><a href="#file-transfer-sftp">File transfer (SFTP)</a></h2>
-<p>⌘⇧E opens the panel. Click Connect to browse the current host.</p>
+<p><kbd>⌘⇧E</kbd> opens the panel. Click Connect to browse the current host.</p>
 <ul>
 <li>Works with SSH, gcloud (including IAP) and <code>~/.ssh/config</code> hosts, and with <code>ssh …</code> or <code>gcloud compute ssh …</code> commands you pasted, unless they contain shell syntax such as <code>|</code> or <code>$</code>, or <code>--command</code>.</li>
 <li><strong>Upload</strong> by dragging files or folders from Finder, or with Upload…. Bolt asks before replacing anything.</li>
@@ -244,14 +244,14 @@ sendLine(askPassword("Device password"));</code></pre>
 <li><strong>Resuming</strong>: after a dropped connection or a cancel, “Resume” reconnects and goes on where it stopped. The unfinished part is kept as <code>.bolt-part-…</code> and removed when you clear the transfer with ✕ or disconnect SFTP. Transfers cannot be resumed after quitting Bolt.</li>
 <li><strong>Editing</strong>: right-click → “Edit” opens the file in a text editor and uploads it on every save. If the file was changed on the server meanwhile, Bolt asks first. The limit is 20 MB per file; change the editor in “⋯” → “Choose Editor…”.</li>
 <li><strong>Copying to another host</strong>: right-click → “Copy to Another Host…”, then pick the host and folder. Files pass through this Mac without being stored, so the hosts need not reach each other.</li>
-<li><strong>Two columns</strong>: press ⌥⌘E, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same. Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.</li>
+<li><strong>Two columns</strong>: press <kbd>⌥⌘E</kbd>, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same. Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.</li>
 <li><strong>SCP</strong>: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.</li>
 </ul>
 <h2 id="port-forwarding"><a href="#port-forwarding">Port forwarding</a></h2>
-<p>⌘⇧F opens the panel. Local (<code>-L</code>), remote (<code>-R</code>) and SOCKS5 (<code>-D</code>) forwards go through SSH, gcloud or SSH config hosts. AWS SSM hosts support local forwards only.</p>
+<p><kbd>⌘⇧F</kbd> opens the panel. Local (<code>-L</code>), remote (<code>-R</code>) and SOCKS5 (<code>-D</code>) forwards go through SSH, gcloud or SSH config hosts. AWS SSM hosts support local forwards only.</p>
 <p>Each forward is its own background connection. If it needs a password or a host key confirmation, click Show Terminal. Forwards that worked before reconnect by themselves after 2, 5, 10, 30 and 60 seconds, and at once when the network returns or the Mac wakes. They stop when the login is refused or the host key does not match. Forwards do not start by themselves when Bolt opens.</p>
 <h2 id="session-logs"><a href="#session-logs">Session logs</a></h2>
-<p>⌘⇧L starts or stops recording the current pane. The Terminal menu can record new connections automatically; this is off by default. Logs are plain text with the time on every line, in <code>~/Library/Logs/Bolt/DATE/</code>, readable only by you. Full-screen programs such as <code>vim</code> and <code>top</code> are skipped. Passwords that are not shown are not recorded, but sensitive output is. Logs are never deleted automatically.</p>
+<p><kbd>⌘⇧L</kbd> starts or stops recording the current pane. The Terminal menu can record new connections automatically; this is off by default. Logs are plain text with the time on every line, in <code>~/Library/Logs/Bolt/DATE/</code>, readable only by you. Full-screen programs such as <code>vim</code> and <code>top</code> are skipped. Passwords that are not shown are not recorded, but sensitive output is. Logs are never deleted automatically.</p>
 <h2 id="updates"><a href="#updates">Updates</a></h2>
 <p>Once a day Bolt asks GitHub whether there is a new version, and shows an <strong>Update</strong> button at the top right when there is. Nothing is downloaded or installed until you click it. Bolt then downloads the release, verifies it, asks before interrupting open connections, and restarts in the new version. If anything fails, the current version stays.</p>
 <p>Check at any time with Bolt → Check for Updates…, or turn the daily check off in Settings → General. After an update macOS may ask again whether Bolt may read its keychain items.</p>
@@ -267,6 +267,6 @@ sendLine(askPassword("Device password"));</code></pre>
       <a href="https://github.com/alandevc8763/Bolt/issues">Report a problem</a>
     </div>
   </footer>
-  <script src="../site.js"></script>
+  <script src="../site.js?v=28575bdc"></script>
 </body>
 </html>
