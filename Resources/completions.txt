@@ -1,0 +1,630 @@
+# What Tab offers in a terminal. Two spaces of indentation per level:
+#   name[,alias…] :: English :: 繁體中文
+# Names that start with "-" are options; "=" means a value follows, "=a|b" lists the values.
+# Only names that end in the command itself belong here, not files, hosts or containers.
+docker,podman :: Containers :: 容器
+  --context= :: Context to use :: 使用的 context
+  ps :: List containers :: 列出容器
+    -a,--all :: Also stopped ones :: 包含已停止的
+    -q,--quiet :: Only IDs :: 只顯示 ID
+    -f,--filter= :: Filter the list :: 篩選
+    --format= :: Output format :: 輸出格式
+    -s,--size :: Show sizes :: 顯示大小
+  logs :: Show a container's output :: 查看容器輸出
+    -f,--follow :: Keep following :: 持續顯示
+    --tail= :: Only the last lines :: 只看最後幾行
+    --since= :: From a time on, like 10m :: 從某時間開始,例如 10m
+    -t,--timestamps :: Show times :: 顯示時間
+  exec :: Run a command in a container :: 在容器內執行指令
+    -it :: Interactive terminal :: 互動終端
+    -u,--user= :: User :: 使用者
+    -e,--env= :: Environment variable :: 環境變數
+    -w,--workdir= :: Folder :: 工作目錄
+  run :: Create and start a container :: 建立並啟動容器
+    -it :: Interactive terminal :: 互動終端
+    -d,--detach :: In the background :: 背景執行
+    --rm :: Remove when it ends :: 結束後移除
+    --name= :: Name :: 名稱
+    -p,--publish= :: Publish a port :: 對外開放連接埠
+    -v,--volume= :: Mount a volume :: 掛載 volume
+    -e,--env= :: Environment variable :: 環境變數
+    --network= :: Network :: 網路
+    --restart=no|always|on-failure|unless-stopped :: Restart policy :: 重啟策略
+  start :: Start containers :: 啟動容器
+  stop :: Stop containers :: 停止容器
+  restart :: Restart containers :: 重新啟動容器
+  rm :: Remove containers :: 移除容器
+    -f,--force :: Also running ones :: 強制移除執行中的
+    -v,--volumes :: Also anonymous volumes :: 一併移除匿名 volume
+  images :: List images :: 列出映像檔
+  pull :: Download an image :: 下載映像檔
+  push :: Upload an image :: 上傳映像檔
+  build :: Build an image :: 建置映像檔
+    -t,--tag= :: Name and tag :: 名稱與標籤
+    -f,--file= :: Dockerfile :: Dockerfile
+    --no-cache :: Without the cache :: 不用快取
+    --build-arg= :: Build variable :: 建置變數
+    --platform= :: Target platform :: 目標平台
+  tag :: Name an image :: 為映像檔加標籤
+  rmi :: Remove images :: 移除映像檔
+  inspect :: Show details :: 查看詳細資訊
+  stats :: Live resource usage :: 即時資源用量
+    --no-stream :: Only once :: 只顯示一次
+  top :: Processes in a container :: 容器內的程序
+  cp :: Copy files :: 複製檔案
+  kill :: Kill containers :: 強制終止容器
+  port :: Published ports :: 對外的連接埠
+  diff :: Changed files :: 變更過的檔案
+  events :: Live events :: 即時事件
+  info :: System information :: 系統資訊
+  login :: Sign in to a registry :: 登入 registry
+  logout :: Sign out of a registry :: 登出 registry
+  history :: Layers of an image :: 映像檔的層
+  save :: Save images to a file :: 將映像檔存成檔案
+  load :: Load images from a file :: 從檔案載入映像檔
+  version :: Versions :: 版本
+  compose :: Several containers :: 管理多個容器
+    -f,--file= :: Compose file :: Compose 檔
+    -p,--project-name= :: Project :: 專案名稱
+    --profile= :: Profile :: Profile
+    up :: Create and start :: 建立並啟動
+      -d,--detach :: In the background :: 背景執行
+      --build :: Build first :: 先建置映像檔
+      --force-recreate :: Recreate containers :: 強制重建容器
+    down :: Stop and remove :: 停止並移除
+      -v,--volumes :: Also volumes, with their data :: 連同 volume 與資料
+    ps :: List containers :: 列出容器
+    logs :: Show output :: 查看輸出
+      -f,--follow :: Keep following :: 持續顯示
+      --tail= :: Only the last lines :: 只看最後幾行
+    exec :: Run a command in a service :: 在服務內執行指令
+    run :: Run a one-off command :: 執行一次性指令
+      --rm :: Remove when it ends :: 結束後移除
+    restart :: Restart services :: 重新啟動服務
+    start :: Start services :: 啟動服務
+    stop :: Stop services :: 停止服務
+    build :: Build images :: 建置映像檔
+    pull :: Download images :: 下載映像檔
+    config :: Check and show the file :: 檢查並顯示設定
+    top :: Processes :: 程序
+  container :: Containers :: 容器
+    ls :: List :: 列出
+    inspect :: Show details :: 查看詳細資訊
+    prune :: Remove stopped ones :: 移除已停止的
+  image :: Images :: 映像檔
+    ls :: List :: 列出
+    inspect :: Show details :: 查看詳細資訊
+    prune :: Remove unused ones :: 移除未使用的
+    rm :: Remove :: 移除
+  volume :: Volumes :: Volume
+    ls :: List :: 列出
+    create :: Create :: 建立
+    inspect :: Show details :: 查看詳細資訊
+    prune :: Remove unused ones, with their data :: 移除未使用的與其資料
+    rm :: Remove, with the data :: 移除,含資料
+  network :: Networks :: 網路
+    ls :: List :: 列出
+    create :: Create :: 建立
+    inspect :: Show details :: 查看詳細資訊
+    connect :: Connect a container :: 連接容器
+    disconnect :: Disconnect a container :: 中斷容器
+    prune :: Remove unused ones :: 移除未使用的
+    rm :: Remove :: 移除
+  system :: Docker itself :: Docker 系統
+    df :: Disk usage :: 磁碟用量
+    prune :: Remove unused data :: 清除未使用的資料
+    info :: System information :: 系統資訊
+docker-compose :: Several containers :: 管理多個容器
+  -f,--file= :: Compose file :: Compose 檔
+  -p,--project-name= :: Project :: 專案名稱
+  up :: Create and start :: 建立並啟動
+    -d,--detach :: In the background :: 背景執行
+    --build :: Build first :: 先建置映像檔
+  down :: Stop and remove :: 停止並移除
+  ps :: List containers :: 列出容器
+  logs :: Show output :: 查看輸出
+    -f,--follow :: Keep following :: 持續顯示
+    --tail= :: Only the last lines :: 只看最後幾行
+  exec :: Run a command in a service :: 在服務內執行指令
+  run :: Run a one-off command :: 執行一次性指令
+  restart :: Restart services :: 重新啟動服務
+  start :: Start services :: 啟動服務
+  stop :: Stop services :: 停止服務
+  build :: Build images :: 建置映像檔
+  pull :: Download images :: 下載映像檔
+  config :: Check and show the file :: 檢查並顯示設定
+kubectl,k :: Kubernetes :: Kubernetes
+  -n,--namespace= :: Namespace :: 命名空間
+  --context= :: Context :: 使用的 context
+  get :: List resources :: 列出資源
+    -o,--output=wide|yaml|json|name :: Output format :: 輸出格式
+    -A,--all-namespaces :: All namespaces :: 所有命名空間
+    -l,--selector= :: By label :: 依標籤篩選
+    -w,--watch :: Keep watching :: 持續監看
+    pods :: Pods :: Pod
+    deployments :: Deployments :: Deployment
+    services :: Services :: Service
+    nodes :: Nodes :: 節點
+    namespaces :: Namespaces :: 命名空間
+    ingresses :: Ingresses :: Ingress
+    configmaps :: ConfigMaps :: ConfigMap
+    secrets :: Secrets :: Secret
+    statefulsets :: StatefulSets :: StatefulSet
+    daemonsets :: DaemonSets :: DaemonSet
+    jobs :: Jobs :: Job
+    cronjobs :: CronJobs :: CronJob
+    events :: Events :: 事件
+    pvc :: Volume claims :: PersistentVolumeClaim
+    pv :: Volumes :: PersistentVolume
+    all :: Common resources :: 常用資源
+  describe :: Show details :: 查看詳細資訊
+    pod :: Pod :: Pod
+    deployment :: Deployment :: Deployment
+    service :: Service :: Service
+    node :: Node :: 節點
+    ingress :: Ingress :: Ingress
+    configmap :: ConfigMap :: ConfigMap
+    statefulset :: StatefulSet :: StatefulSet
+    pvc :: Volume claim :: PersistentVolumeClaim
+  logs :: Show a pod's output :: 查看 Pod 輸出
+    -f,--follow :: Keep following :: 持續顯示
+    --tail= :: Only the last lines :: 只看最後幾行
+    --since= :: From a time on, like 10m :: 從某時間開始,例如 10m
+    -c,--container= :: Container :: 容器
+    -p,--previous :: Of the previous run :: 前一次執行的輸出
+    -l,--selector= :: By label :: 依標籤篩選
+  exec :: Run a command in a pod :: 在 Pod 內執行指令
+    -it :: Interactive terminal :: 互動終端
+    -c,--container= :: Container :: 容器
+  apply :: Apply a file :: 套用設定檔
+    -f,--filename= :: File :: 檔案
+    -k,--kustomize= :: Kustomize folder :: Kustomize 資料夾
+    --dry-run=client|server :: Only try :: 只試跑
+  diff :: Compare a file with the cluster :: 比較設定檔與叢集
+    -f,--filename= :: File :: 檔案
+  delete :: Delete resources :: 刪除資源
+  edit :: Edit a resource :: 編輯資源
+  create :: Create a resource :: 建立資源
+  scale :: Change the number of pods :: 調整 Pod 數量
+    --replicas= :: Number :: 數量
+  rollout :: Manage a rollout :: 管理部署更新
+    status :: Progress :: 進度
+    history :: Revisions :: 歷史版本
+    restart :: Restart :: 重新啟動
+    undo :: Go back :: 還原
+    pause :: Pause :: 暫停
+    resume :: Resume :: 繼續
+  top :: Resource usage :: 資源用量
+    pods :: Of pods :: Pod
+    nodes :: Of nodes :: 節點
+  port-forward :: Forward a local port :: 轉發本機連接埠
+  cp :: Copy files :: 複製檔案
+  config :: Contexts and clusters :: 管理 context
+    get-contexts :: List contexts :: 列出 context
+    current-context :: The current context :: 目前的 context
+    use-context :: Switch context :: 切換 context
+    set-context :: Change a context :: 修改 context
+    view :: Show the configuration :: 顯示設定
+  explain :: Fields of a resource :: 說明資源欄位
+  label :: Change labels :: 修改標籤
+  annotate :: Change annotations :: 修改註解
+  patch :: Change fields :: 修改欄位
+  cordon :: No new pods on a node :: 節點停止排程
+  uncordon :: Allow pods on a node again :: 節點恢復排程
+  drain :: Move pods off a node :: 清空節點
+  api-resources :: Resource types :: 資源類型
+  cluster-info :: Addresses of the cluster :: 叢集位址
+  version :: Versions :: 版本
+git :: Version control :: 版本控制
+  status :: Changed files :: 查看變更的檔案
+  add :: Stage changes :: 加入暫存區
+    -A,--all :: Everything :: 全部
+    -p,--patch :: Piece by piece :: 逐段選擇
+  commit :: Commit :: 提交
+    -m,--message= :: Message :: 訊息
+    -a,--all :: All tracked files :: 所有已追蹤的檔案
+    --amend :: Change the last commit :: 修改上一次提交
+  push :: Upload commits :: 推送
+    -u,--set-upstream :: Remember the branch :: 記住上游分支
+    --tags :: Also tags :: 包含標籤
+    --force-with-lease :: Replace, if unchanged there :: 遠端沒變才強制推送
+  pull :: Download and merge :: 拉取並合併
+    --rebase :: Rebase instead :: 改用 rebase
+  fetch :: Download only :: 只下載
+    --prune :: Forget deleted branches :: 清除已刪除的遠端分支
+  log :: History :: 提交紀錄
+    --oneline :: One line each :: 每筆一行
+    --graph :: Draw branches :: 畫出分支
+    --stat :: Changed files :: 變更的檔案
+  diff :: Show changes :: 查看差異
+    --staged :: Staged changes :: 已暫存的變更
+    --stat :: Only a summary :: 只看摘要
+  switch :: Switch branch :: 切換分支
+    -c,--create= :: Create it :: 建立新分支
+  checkout :: Switch branch or restore files :: 切換分支或還原檔案
+    -b= :: Create a branch :: 建立新分支
+  branch :: Branches :: 分支
+    -a,--all :: Also remote ones :: 包含遠端
+    -d,--delete :: Delete :: 刪除
+  merge :: Merge a branch :: 合併分支
+  rebase :: Move commits :: 重新整理提交
+    --continue :: Continue :: 繼續
+    --abort :: Give up :: 放棄
+  stash :: Put changes aside :: 暫存變更
+    push :: Put aside :: 存起來
+    pop :: Bring back and remove :: 取回並移除
+    apply :: Bring back :: 取回
+    list :: List :: 列出
+    drop :: Remove :: 移除
+    show :: Show :: 查看
+  restore :: Discard changes of files :: 還原檔案
+    --staged :: Unstage :: 移出暫存區
+  reset :: Move the branch back :: 重設分支
+    --soft :: Keep everything staged :: 保留在暫存區
+    --hard :: Discard all changes :: 捨棄所有變更
+  revert :: Undo a commit with a new one :: 以新提交還原
+  cherry-pick :: Copy a commit :: 複製提交
+  clone :: Copy a repository :: 複製儲存庫
+  init :: New repository :: 建立儲存庫
+  remote :: Remote repositories :: 遠端儲存庫
+    -v,--verbose :: Show addresses :: 顯示網址
+    add :: Add :: 新增
+    remove :: Remove :: 移除
+    set-url :: Change the address :: 修改網址
+  tag :: Tags :: 標籤
+  show :: Show a commit :: 查看提交
+  blame :: Who changed each line :: 查看每行的作者
+  reflog :: Where HEAD has been :: HEAD 的紀錄
+  clean :: Remove untracked files :: 移除未追蹤的檔案
+  config :: Settings :: 設定
+  worktree :: More working folders :: 多個工作目錄
+    add :: Add :: 新增
+    list :: List :: 列出
+    remove :: Remove :: 移除
+systemctl :: Services :: 系統服務
+  --user :: Of the user :: 使用者服務
+  status :: State and recent log :: 狀態與近期紀錄
+  start :: Start :: 啟動
+  stop :: Stop :: 停止
+  restart :: Restart :: 重新啟動
+  reload :: Reload the configuration :: 重新載入設定
+  enable :: Start at boot :: 開機時啟動
+    --now :: Also start now :: 同時立即啟動
+  disable :: Not at boot :: 取消開機啟動
+    --now :: Also stop now :: 同時立即停止
+  is-active :: Is it running? :: 是否執行中
+  is-enabled :: Does it start at boot? :: 是否開機啟動
+  list-units :: Loaded units :: 已載入的單元
+    --failed :: Only failed ones :: 只看失敗的
+    --type=service|timer|socket|mount :: Type :: 類型
+  list-unit-files :: Installed units :: 已安裝的單元
+  list-timers :: Timers :: 計時器
+  daemon-reload :: Read unit files again :: 重新讀取單元檔
+  cat :: Show the unit file :: 顯示單元檔
+  edit :: Change the unit file :: 編輯單元檔
+  show :: All properties :: 所有屬性
+  mask :: Prevent starting :: 禁止啟動
+  unmask :: Allow starting :: 解除禁止
+  reset-failed :: Forget failures :: 清除失敗狀態
+journalctl :: System log :: 系統紀錄
+  -u,--unit= :: Of a service :: 指定服務
+  -f,--follow :: Keep following :: 持續顯示
+  -n,--lines= :: Only the last lines :: 只看最後幾行
+  -b,--boot :: Since boot :: 本次開機後
+  -k,--dmesg :: Kernel only :: 只看核心
+  -e,--pager-end :: Jump to the end :: 跳到最後
+  -r,--reverse :: Newest first :: 新的在前
+  -p,--priority=err|warning|info|debug :: Severity :: 嚴重程度
+  -o,--output=short|short-iso|json|cat :: Output format :: 輸出格式
+  --since= :: From a time on :: 從某時間開始
+  --until= :: Up to a time :: 到某時間為止
+  --no-pager :: Without a pager :: 不分頁
+  --disk-usage :: Size of the log :: 紀錄大小
+kafka-topics :: Kafka topics :: Kafka topic
+  --bootstrap-server= :: Broker address :: Broker 位址
+  --command-config= :: Client settings file :: 用戶端設定檔
+  --list :: List topics :: 列出 topic
+  --describe :: Show details :: 查看詳細資訊
+  --create :: Create a topic :: 建立 topic
+  --alter :: Change a topic :: 修改 topic
+  --delete :: Delete a topic :: 刪除 topic
+  --topic= :: Topic :: Topic 名稱
+  --partitions= :: Number of partitions :: 分割區數量
+  --replication-factor= :: Number of copies :: 副本數量
+  --config= :: Setting of the topic :: topic 設定
+  --under-replicated-partitions :: Only with missing copies :: 只看副本不足的
+  --unavailable-partitions :: Only without a leader :: 只看沒有 leader 的
+kafka-consumer-groups :: Kafka consumer groups :: Kafka consumer group
+  --bootstrap-server= :: Broker address :: Broker 位址
+  --command-config= :: Client settings file :: 用戶端設定檔
+  --list :: List groups :: 列出 group
+  --describe :: Offsets and lag :: 查看 offset 與 lag
+  --group= :: Group :: Group 名稱
+  --all-groups :: All groups :: 所有 group
+  --members :: Members :: 成員
+  --state :: State :: 狀態
+  --reset-offsets :: Move offsets :: 重設 offset
+  --topic= :: Topic :: Topic 名稱
+  --all-topics :: All topics :: 所有 topic
+  --to-earliest :: To the oldest :: 移到最舊
+  --to-latest :: To the newest :: 移到最新
+  --to-datetime= :: To a time :: 移到指定時間
+  --dry-run :: Only show the result :: 只顯示結果
+  --execute :: Really do it :: 實際執行
+  --delete :: Delete groups :: 刪除 group
+kafka-configs :: Kafka settings :: Kafka 設定
+  --bootstrap-server= :: Broker address :: Broker 位址
+  --command-config= :: Client settings file :: 用戶端設定檔
+  --entity-type=topics|brokers|users|clients :: What it is about :: 對象類型
+  --entity-name= :: Its name :: 對象名稱
+  --describe :: Show settings :: 查看設定
+  --all :: Also defaults :: 包含預設值
+  --alter :: Change settings :: 修改設定
+  --add-config= :: Add settings :: 新增設定
+  --delete-config= :: Remove settings :: 移除設定
+kafka-console-consumer :: Read messages :: 讀取訊息
+  --bootstrap-server= :: Broker address :: Broker 位址
+  --consumer.config= :: Client settings file :: 用戶端設定檔
+  --topic= :: Topic :: Topic 名稱
+  --from-beginning :: From the oldest :: 從頭開始
+  --group= :: Group :: Group 名稱
+  --max-messages= :: Stop after a number :: 讀取幾筆後停止
+  --partition= :: Partition :: 分割區
+  --offset= :: Offset :: Offset
+  --property= :: Property :: 屬性
+kafka-console-producer :: Send messages :: 送出訊息
+  --bootstrap-server= :: Broker address :: Broker 位址
+  --producer.config= :: Client settings file :: 用戶端設定檔
+  --topic= :: Topic :: Topic 名稱
+  --property= :: Property :: 屬性
+gcloud :: Google Cloud :: Google Cloud
+  --project= :: Project :: 專案
+  --format=json|yaml|table|value :: Output format :: 輸出格式
+  auth :: Sign-in :: 登入
+    login :: Sign in :: 登入
+    list :: Accounts :: 帳號
+    application-default :: For programs :: 供程式使用
+      login :: Sign in :: 登入
+      print-access-token :: Show a token :: 顯示 token
+  config :: Settings :: 設定
+    list :: Current settings :: 目前設定
+    set :: Change a setting :: 修改設定
+      project :: Project :: 專案
+      account :: Account :: 帳號
+      compute/zone :: Zone :: 區域
+      compute/region :: Region :: 地區
+    get-value :: Show a setting :: 顯示設定
+    configurations :: Named settings :: 多組設定
+      list :: List :: 列出
+      activate :: Switch :: 切換
+      create :: Create :: 建立
+  projects :: Projects :: 專案
+    list :: List :: 列出
+    describe :: Show details :: 查看詳細資訊
+  compute :: Virtual machines :: 虛擬機器
+    ssh :: Connect to a VM :: 連線到 VM
+      --zone= :: Zone :: 區域
+      --tunnel-through-iap :: Through IAP :: 經由 IAP
+    scp :: Copy files :: 複製檔案
+      --zone= :: Zone :: 區域
+      --tunnel-through-iap :: Through IAP :: 經由 IAP
+      --recurse :: Folders :: 包含資料夾
+    start-iap-tunnel :: Forward a port through IAP :: 經由 IAP 轉發連接埠
+      --zone= :: Zone :: 區域
+      --local-host-port= :: Local address :: 本機位址
+    instances :: VMs :: VM
+      list :: List :: 列出
+      describe :: Show details :: 查看詳細資訊
+      start :: Start :: 啟動
+      stop :: Stop :: 停止
+      reset :: Hard restart :: 強制重開
+    disks :: Disks :: 磁碟
+      list :: List :: 列出
+    firewall-rules :: Firewall rules :: 防火牆規則
+      list :: List :: 列出
+      describe :: Show details :: 查看詳細資訊
+    networks :: Networks :: 網路
+      list :: List :: 列出
+    addresses :: IP addresses :: IP 位址
+      list :: List :: 列出
+  container :: Kubernetes Engine :: Kubernetes Engine
+    clusters :: Clusters :: 叢集
+      list :: List :: 列出
+      describe :: Show details :: 查看詳細資訊
+      get-credentials :: Set up kubectl :: 設定 kubectl
+    node-pools :: Node pools :: 節點集區
+      list :: List :: 列出
+  run :: Cloud Run :: Cloud Run
+    services :: Services :: 服務
+      list :: List :: 列出
+      describe :: Show details :: 查看詳細資訊
+  sql :: Cloud SQL :: Cloud SQL
+    instances :: Instances :: 執行個體
+      list :: List :: 列出
+      describe :: Show details :: 查看詳細資訊
+  iam :: Access :: 權限
+    service-accounts :: Service accounts :: 服務帳號
+      list :: List :: 列出
+  logging :: Logs :: 紀錄
+    read :: Read :: 讀取
+      --limit= :: Number of entries :: 筆數
+aws :: Amazon Web Services :: Amazon Web Services
+  --profile= :: Profile :: Profile
+  --region= :: Region :: 地區
+  --output=json|text|table|yaml :: Output format :: 輸出格式
+  configure :: Settings :: 設定
+    list :: Current settings :: 目前設定
+    list-profiles :: Profiles :: 列出 profile
+    sso :: Set up SSO :: 設定 SSO
+  sso :: Single sign-on :: 單一登入
+    login :: Sign in :: 登入
+    logout :: Sign out :: 登出
+  sts :: Identity :: 身分
+    get-caller-identity :: Who am I? :: 目前的身分
+    get-session-token :: Temporary credentials :: 臨時憑證
+    assume-role :: Use a role :: 切換角色
+  ssm :: Systems Manager :: Systems Manager
+    start-session :: Connect to an instance :: 連線到執行個體
+      --target= :: Instance :: 執行個體 ID
+      --document-name= :: Session document :: Session 文件
+      --parameters= :: Parameters :: 參數
+    describe-instance-information :: Instances with SSM :: 可用 SSM 的執行個體
+    describe-sessions :: Sessions :: 列出 session
+      --state=Active|History :: State :: 狀態
+    get-parameter :: Read a parameter :: 讀取參數
+      --name= :: Name :: 名稱
+      --with-decryption :: Decrypt it :: 解密
+    terminate-session :: End a session :: 結束 session
+  ec2 :: Virtual machines :: 虛擬機器
+    describe-instances :: List :: 列出執行個體
+      --instance-ids= :: Instances :: 執行個體 ID
+      --filters= :: Filter :: 篩選
+      --query= :: Select fields :: 選取欄位
+    describe-instance-status :: State :: 執行個體狀態
+    describe-security-groups :: Security groups :: 安全群組
+    describe-subnets :: Subnets :: 子網路
+    describe-vpcs :: VPCs :: VPC
+    start-instances :: Start :: 啟動
+    stop-instances :: Stop :: 停止
+    reboot-instances :: Restart :: 重新開機
+  s3 :: Storage :: 儲存空間
+    ls :: List :: 列出
+    cp :: Copy :: 複製
+      --recursive :: Folders :: 包含資料夾
+    mv :: Move :: 搬移
+    sync :: Synchronize folders :: 同步資料夾
+      --delete :: Delete what is gone :: 刪除來源沒有的檔案
+      --dryrun :: Only try :: 只試跑
+    rm :: Delete :: 刪除
+    mb :: New bucket :: 建立 bucket
+    presign :: Temporary link :: 產生臨時連結
+  eks :: Kubernetes :: Kubernetes
+    list-clusters :: List clusters :: 列出叢集
+    describe-cluster :: Show details :: 查看詳細資訊
+    update-kubeconfig :: Set up kubectl :: 設定 kubectl
+      --name= :: Cluster :: 叢集名稱
+  logs :: CloudWatch Logs :: CloudWatch Logs
+    tail :: Read a log group :: 讀取紀錄群組
+      --follow :: Keep following :: 持續顯示
+      --since= :: From a time on :: 從某時間開始
+    describe-log-groups :: List log groups :: 列出紀錄群組
+helm :: Kubernetes packages :: Kubernetes 套件
+  -n,--namespace= :: Namespace :: 命名空間
+  --kube-context= :: Context :: 使用的 context
+  list :: Installed releases :: 已安裝的 release
+    -A,--all-namespaces :: All namespaces :: 所有命名空間
+  install :: Install a chart :: 安裝 chart
+    -f,--values= :: Values file :: 設定值檔案
+    --set= :: One value :: 單一設定值
+    --create-namespace :: Create the namespace :: 建立命名空間
+    --dry-run :: Only try :: 只試跑
+  upgrade :: Upgrade a release :: 升級 release
+    -i,--install :: Install if missing :: 沒有就安裝
+    -f,--values= :: Values file :: 設定值檔案
+    --set= :: One value :: 單一設定值
+    --dry-run :: Only try :: 只試跑
+  uninstall :: Remove a release :: 移除 release
+  rollback :: Go back :: 還原版本
+  status :: State of a release :: 查看狀態
+  history :: Revisions :: 歷史版本
+  get :: Details of a release :: release 內容
+    values :: Values :: 設定值
+    manifest :: Manifest :: Manifest
+    all :: Everything :: 全部
+  show :: Details of a chart :: chart 內容
+    values :: Default values :: 預設設定值
+    chart :: Definition :: 定義
+  template :: Render locally :: 在本機產生設定
+  lint :: Check a chart :: 檢查 chart
+  repo :: Repositories :: 套件來源
+    add :: Add :: 新增
+    list :: List :: 列出
+    update :: Refresh :: 更新
+    remove :: Remove :: 移除
+  search :: Search :: 搜尋
+    repo :: In added repositories :: 已加入的來源
+    hub :: In Artifact Hub :: Artifact Hub
+terraform :: Infrastructure as code :: 基礎架構管理
+  init :: Prepare the folder :: 初始化
+    -upgrade :: Newer providers :: 升級 provider
+  plan :: Show what would change :: 預覽變更
+    -out= :: Save the plan :: 儲存計畫
+    -var-file= :: Variables file :: 變數檔
+    -target= :: Only one resource :: 指定資源
+  apply :: Make the changes :: 套用變更
+    -var-file= :: Variables file :: 變數檔
+    -target= :: Only one resource :: 指定資源
+  destroy :: Delete everything :: 刪除所有資源
+  validate :: Check the files :: 檢查設定
+  fmt :: Format the files :: 整理格式
+  output :: Show outputs :: 顯示輸出值
+  show :: Show the state :: 顯示狀態
+  import :: Take over a resource :: 匯入現有資源
+  state :: State :: 狀態
+    list :: List resources :: 列出資源
+    show :: Show a resource :: 查看資源
+    mv :: Rename :: 搬移
+    rm :: Forget a resource :: 從狀態移除
+  workspace :: Workspaces :: 工作區
+    list :: List :: 列出
+    select :: Switch :: 切換
+    new :: Create :: 建立
+    show :: The current one :: 目前的工作區
+  version :: Version :: 版本
+npm :: Node packages :: Node 套件
+  install :: Install :: 安裝
+    -D,--save-dev :: For development :: 開發用
+    -g,--global :: For the whole system :: 全域安裝
+  ci :: Install exactly the lock file :: 依 lock 檔安裝
+  run :: Run a script :: 執行 script
+  start :: Run "start" :: 執行 start
+  test :: Run "test" :: 執行 test
+  uninstall :: Remove :: 移除
+  update :: Update :: 更新
+  outdated :: Old packages :: 過期的套件
+  list :: Installed packages :: 已安裝的套件
+  audit :: Known problems :: 安全性檢查
+  init :: New package :: 建立套件
+  publish :: Publish :: 發佈
+brew :: Homebrew :: Homebrew
+  install :: Install :: 安裝
+  uninstall :: Remove :: 移除
+  update :: Refresh the list :: 更新套件清單
+  upgrade :: Upgrade packages :: 升級套件
+  list :: Installed packages :: 已安裝的套件
+  search :: Search :: 搜尋
+  info :: Show details :: 查看詳細資訊
+  outdated :: Old packages :: 過期的套件
+  cleanup :: Remove old versions :: 清除舊版本
+  doctor :: Look for problems :: 檢查問題
+  services :: Background services :: 背景服務
+    list :: List :: 列出
+    start :: Start :: 啟動
+    stop :: Stop :: 停止
+    restart :: Restart :: 重新啟動
+apt,apt-get :: Debian and Ubuntu packages :: Debian、Ubuntu 套件
+  update :: Refresh the list :: 更新套件清單
+  upgrade :: Upgrade packages :: 升級套件
+  install :: Install :: 安裝
+    -y,--yes :: Without asking :: 不詢問
+  remove :: Remove :: 移除
+  purge :: Remove with settings :: 移除,含設定
+  autoremove :: Remove unneeded ones :: 移除不需要的
+dnf,yum :: Red Hat packages :: Red Hat 套件
+  install :: Install :: 安裝
+    -y :: Without asking :: 不詢問
+  update :: Upgrade packages :: 升級套件
+  remove :: Remove :: 移除
+  search :: Search :: 搜尋
+  info :: Show details :: 查看詳細資訊
+  list :: List packages :: 列出套件
+  repolist :: Repositories :: 套件來源
+  history :: Past changes :: 變更紀錄
+tmux :: Terminal sessions that stay :: 可保留的終端
+  new :: New session :: 新的 session
+    -s= :: Name :: 名稱
+  attach :: Return to a session :: 回到 session
+    -t= :: Which :: 指定 session
+  ls :: List sessions :: 列出 session
+  kill-session :: End a session :: 結束 session
+    -t= :: Which :: 指定 session

@@ -31,6 +31,19 @@ private struct GeneralSettings: View {
     @State private var language = Language.chosen
     private let initial = Language.chosen
     @AppStorage("reconnectTerminals") private var reconnects = true
+    @AppStorage(CompletionMenu.settingKey) private var completes = true
+    @AppStorage(CompletionSource.settingKey) private var asks = true
+    @State private var tools = CompletionSource.allowed
+    @State private var newTool = ""
+
+    private func addTool() {
+        let name = newTool.trimmed
+        guard ToolQuery.isName(name) else { return }
+        if !ToolQuery.known.contains(name) { CompletionSource.allowed.append(name) }
+        CompletionSource.denied.removeAll { $0 == name }
+        tools = CompletionSource.allowed
+        newTool = ""
+    }
 
     var body: some View {
         Form {
@@ -51,12 +64,31 @@ private struct GeneralSettings: View {
             } footer: {
                 Text(L("For SSH, gcloud and AWS SSM. The new connection starts a new shell; programs that ran in the old one are not continued. Hosts can differ in their own settings.", "適用於 SSH、gcloud 和 AWS SSM。重連後是新的 shell,原本執行中的程式不會接續。每台主機可以另外設定。")).settingsNote().padding(.horizontal, 10)
             }
+            Section {
+                Toggle(L("Tab shows a list of subcommands", "按 Tab 顯示子指令選單"), isOn: $completes)
+                if completes {
+                    Toggle(L("Ask tools for names such as pods and containers", "向工具查詢 Pod、容器等名稱"), isOn: $asks)
+                    if asks {
+                        ForEach(tools, id: \.self) { name in
+                            LabeledContent { Button(L("Remove", "移除")) { CompletionSource.allowed.removeAll { $0 == name }; tools = CompletionSource.allowed }.buttonStyle(LinkButton()) } label: { Text(name).monospaced() }
+                        }
+                        LabeledContent(L("Other tool", "其他工具")) {
+                            HStack {
+                                TextField("", text: $newTool, prompt: Text(verbatim: "flux")).labelsHidden().frame(width: 140).onSubmit(addTool)
+                                Button(L("Add", "加入"), action: addTool).disabled(!ToolQuery.isName(newTool.trimmed))
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text(L("For common commands such as docker, kubectl, git and kafka-topics. Everything else is left to the shell. Nothing you type is saved. Names come from kubectl, docker, helm and similar tools when you press Tab, on hosts over a connection of its own. Other tools are only asked after you allow them, and only if they support it.", "適用於 docker、kubectl、git、kafka-topics 等常用指令,其他情況照舊交給 shell。不會儲存你輸入的內容。Pod、容器等名稱在按 Tab 時向 kubectl、docker、helm 等工具查詢,遠端主機會另開一條連線。其他工具要你允許,而且本身支援才會查詢。")).settingsNote().padding(.horizontal, 10)
+            }
             UpdateSettings()
             Section(L("Licenses", "授權")) {
                 LabeledContent("Bolt") { license("Bolt-LICENSE") }
                 LabeledContent(L("SwiftTerm (terminal engine)", "SwiftTerm(終端核心)")) { license("SwiftTerm-LICENSE") }
             }
-        }.formStyle(.grouped)
+        }.formStyle(.grouped).onAppear { tools = CompletionSource.allowed }
     }
 
     private func license(_ name: String) -> some View {
@@ -69,14 +101,40 @@ private struct AppearanceSettings: View {
     @State private var fonts: [(name: String, title: String)] = []
 
     var body: some View {
+        ScrollView { page }
+        .sheet(item: $editing) { ThemeEditor(theme: $0) }
+        .confirmationDialog(L("Delete the theme “\(deleting?.name ?? "")”?", "刪除佈景「\(deleting?.name ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L("Delete", "刪除"), role: .destructive) { if let t = deleting { state.delete(t) } }
+        } message: { Text(L("This cannot be undone.", "這個動作無法復原。")) }
+        .onAppear { fonts = Theme.monospacedFonts() }
+    }
+
+    @State private var editing: TerminalTheme?
+    @State private var deleting: TerminalTheme?
+
+    private func copy(_ t: TerminalTheme) -> TerminalTheme { t.copy(named: t.name + L(" copy", " 副本")) }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L("Theme", "佈景")).font(.headline)
+            HStack {
+                Text(L("Theme", "佈景")).font(.headline)
+                Spacer()
+                Button(L("Import…", "匯入…")) { state.importThemes() }.help(L("iTerm2 color schemes (.itermcolors)", "iTerm2 配色檔(.itermcolors)"))
+                Button { editing = copy(.named(state.themeID)) } label: { Label(L("New Theme…", "新增佈景…"), systemImage: "plus") }.help(L("Starts from the current theme", "從目前的佈景開始修改"))
+            }.buttonStyle(QuietButton())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-                ForEach(TerminalTheme.all) { theme in
+                ForEach(TerminalTheme.all + state.customThemes) { theme in
                     Button { state.setTheme(theme.id) } label: { ThemeCard(theme: theme, isSelected: theme.id == state.themeID) }
                         .buttonStyle(.plain).accessibilityLabel(theme.name).accessibilityAddTraits(theme.id == state.themeID ? .isSelected : [])
+                        .contextMenu {
+                            if theme.isCustom { Button(L("Edit…", "編輯…")) { editing = theme } }
+                            Button(L("Duplicate…", "複製一份…")) { editing = copy(theme) }
+                            Button(L("Export…", "匯出…")) { state.export(theme) }
+                            if theme.isCustom { Divider(); Button(L("Delete…", "刪除…"), role: .destructive) { deleting = theme } }
+                        }
                 }
             }
+            Text(L("Right-click a theme to copy, edit or export it.", "在佈景上按右鍵可以複製、編輯或匯出。")).settingsNote()
             Text(L("Font", "字型")).font(.headline).padding(.top, 10)
             HStack {
                 Picker(L("Font", "字型"), selection: Binding(get: { state.fontName }, set: { state.setFont(name: $0) })) {
@@ -97,7 +155,6 @@ private struct AppearanceSettings: View {
             Spacer(minLength: 0)
         }
         .padding(20)
-        .onAppear { fonts = Theme.monospacedFonts() }
     }
 }
 
@@ -119,7 +176,7 @@ private struct ThemeCard: View {
             .overlay(RoundedRectangle(cornerRadius: Style.smallCorner).strokeBorder(.primary.opacity(hovering ? 0.35 : 0.15)))
             .padding(3)
             .overlay(RoundedRectangle(cornerRadius: Style.smallCorner + 3).strokeBorder(Style.accent, lineWidth: 2).opacity(isSelected ? 1 : 0))
-            Text(theme.name).font(.caption).fontWeight(isSelected ? .semibold : .regular).foregroundStyle(isSelected ? .primary : .secondary)
+            Text(theme.name).lineLimit(1).truncationMode(.middle).font(.caption).fontWeight(isSelected ? .semibold : .regular).foregroundStyle(isSelected ? .primary : .secondary)
         }.contentShape(Rectangle()).onHover { hovering = $0 }.animation(Style.feedback, value: hovering)
     }
 }

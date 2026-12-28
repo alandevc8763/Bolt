@@ -38,9 +38,11 @@ You can also start a connection from the command line: `open -n -a /Applications
 | ⌘] | Next pane |
 | ⌘⇧[ / ⌘⇧] / ⌘1–9 | Switch tabs |
 | ⌘W | Close the pane, also after its connection ended |
+| Tab | List subcommands or options |
 | ⌘F | Search the output |
 | ⌘⇧L | Start or stop recording |
 | ⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E | Snippets / scripts / forwarding / files panel |
+| ⌥⌘E | Files in two columns |
 | ⌘, | Settings (language, theme, font, highlighting) |
 | ⌘⇧H | Turn keyword highlighting on or off |
 | ⌘⇧K | Back to the vault |
@@ -58,6 +60,25 @@ SSH, gcloud and AWS SSM terminals reconnect after a dropped connection, after 2,
 - **Typing in all panes** turns off when a pane reconnects. Check the panes, then press ⌥⌘I again.
 - **Noticing a drop**: Bolt adds `ServerAliveInterval=30` for saved SSH and gcloud hosts, so a dead connection is noticed within about two minutes. If the host's options or `~/.ssh/config` mention `ServerAlive…`, yours is used. Pasted `ssh` and `gcloud` commands are not changed, so there a silent network loss can take longer to notice.
 - **Turning it off**: Settings → General for all hosts, or the host editor for one.
+
+## The Tab menu
+
+Type `docker` and press Tab to list its subcommands, such as `ps` and `logs`. Choose with ↑↓ and press Tab or Return to insert (nothing is run); keep typing to narrow the list. A single match is inserted at once. Type `-` and press Tab for options, as in `docker logs -`.
+
+- It knows docker, docker-compose, podman, kubectl (`k`), git, systemctl, journalctl, the Kafka tools (kafka-topics, kafka-consumer-groups and others), gcloud, aws, helm, terraform, npm, brew, apt, dnf / yum and tmux. Only common subcommands and options are included; the list is `Resources/completions.txt`.
+- File names and everything else are still completed by the shell. When the menu is in the way, press Esc and then Tab.
+- Nothing is installed on the host, and nothing you type is saved. It stays away in full-screen programs such as `vim`.
+- Settings → General turns it off.
+
+### Names of pods, containers and more
+
+Tab after `kubectl logs -n kafka ` lists pods, and after `docker logs ` containers; namespaces, contexts and Helm releases work too. Bolt asks the tool's own completion (`kubectl __complete …`), which only reads names and does not run what you typed. The bottom right shows which host and context answered.
+
+- **Where**: local terminals, and SSH and gcloud hosts (also through IAP). AWS SSM only has the fixed list.
+- **Tools**: kubectl (`k`), oc, docker, podman, nerdctl, helm, gh, minikube and kind. For other tools built with Cobra, such as flux, Bolt checks in the background on the first Tab and asks for your permission on the next; you can also add them in Settings → General. Tools without this feature are never run.
+- **Hosts get a connection of their own**: it logs in on the first Tab, which can take some seconds through IAP, and closes after 5 idle minutes. Only saved passwords are used and no window appears; when it cannot connect, Tab goes to the shell for a minute.
+- **It is not the shell you are looking at**: a `KUBECONFIG` changed with `export` has no effect, so check the context at the bottom right. `KUBECONFIG=… kubectl` on the line itself works.
+- **Still left to the shell**: commands with `sudo`, variables or `~`, shells on another machine or user you went on to (judged by `user@host` in the prompt), and hosts with a login script or a command after login (except `tmux`).
 
 ## Snippets
 
@@ -180,6 +201,7 @@ Host i-* mi-*
 Settings (⌘,) → General sets the language: same as the system, English or 繁體中文. It takes effect the next time Bolt opens. Everything else applies to open terminals at once.
 
 - **Themes**: Bolt, Dracula, Tokyo Night, Nord, Gruvbox, Solarized Dark / Light and GitHub Light. The interface turns dark or light to match.
+- **Your own colors**: “New Theme…” starts from a copy of the current theme; change the background, text, accent and the 16 terminal colors. “Import…” reads iTerm2 color schemes (`.itermcolors`). Right-click a theme to duplicate or export it; your own themes can also be edited and deleted.
 - **Font**: any installed monospaced font. ⌘= / ⌘- also change the size.
 - **Highlighting** marks errors, warnings, successes and IP addresses. A rule is a list of keywords separated by commas (any case, whole words in English) or a regular expression. ⌘⇧H turns it all on or off.
 
@@ -199,6 +221,9 @@ Highlighting only changes what you see, not what is copied, logged or read by sc
 - **Resuming**: after a dropped connection or a cancel, “Resume” reconnects and goes on where it stopped. The unfinished part is kept as `.bolt-part-…` and removed when you clear the transfer with ✕ or disconnect SFTP. Transfers cannot be resumed after quitting Bolt.
 - **Editing**: right-click → “Edit” opens the file in a text editor and uploads it on every save. If the file was changed on the server meanwhile, Bolt asks first. The limit is 20 MB per file; change the editor in “⋯” → “Choose Editor…”.
 - **Copying to another host**: right-click → “Copy to Another Host…”, then pick the host and folder. Files pass through this Mac without being stored, so the hosts need not reach each other.
+- **Two columns**: press ⌥⌘E, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host.
+  Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same.
+  Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.
 - **SCP**: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.
 
 ## Port forwarding

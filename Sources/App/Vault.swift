@@ -9,6 +9,8 @@ struct VaultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(VaultSection.allCases) { NavItem(section: $0) }
                 Spacer()
+                Button { state.openDualFiles() } label: { NavLabel(title: L("Files", "檔案"), symbol: "rectangle.split.2x1", selected: false) }
+                    .buttonStyle(.plain).help(L("Files in Two Columns ⌥⌘E", "雙欄檔案 ⌥⌘E"))
                 SettingsLink { NavLabel(title: L("Settings", "設定"), symbol: "gearshape", selected: false) }.buttonStyle(.plain)
             }
             .padding(10).frame(width: 178).frame(maxHeight: .infinity)
@@ -433,6 +435,7 @@ private struct HostsPage: View {
         .contextMenu {
             Button(targets.count == 1 ? L("Connect", "連線") : L("Connect to \(targets.count) Hosts", "連線 \(targets.count) 台")) { targets.forEach { state.open($0.host) } }
             if targets.count == 1 {
+                if (try? Launch.sftp(v.host)) != nil { Button(L("Browse Files", "瀏覽檔案")) { state.openDualFiles(v.host) } }
                 if v.source == .saved {
                     Button(L("Edit…", "編輯…")) { state.editing = v.host }
                     Button(L("Duplicate…", "複製一份…")) { var c = v.host; c.id = UUID(); c.name = c.displayName + L(" copy", " 副本"); state.editing = c }

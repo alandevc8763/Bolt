@@ -694,6 +694,41 @@ for t in TerminalTheme.all {
 check(TerminalTheme.all.filter { t in (1...15).contains { $0 != 8 && TerminalTheme.contrast(t.ansi[$0], t.background) < 1.9 } }.map(\.id).isEmpty, "no theme hides colored text")
 check(TerminalTheme.named("gone").id == "bolt", "unknown theme falls back")
 
+// Custom themes
+check(TerminalTheme.all.allSatisfy { TerminalTheme.isLight($0.background) == $0.isLight && !$0.isHardToRead && $0.hiddenColors.isEmpty }, "built-in themes pass the editor's checks")
+let mine = TerminalTheme.all[6].copy(named: "我的")
+check(mine.isCustom && mine.id != TerminalTheme.all[6].copy(named: "").id && mine.ansi == TerminalTheme.all[6].ansi, "copied theme")
+check((try? JSONDecoder().decode([TerminalTheme].self, from: JSONEncoder().encode([mine]))) == [mine], "custom theme round trip")
+let damaged = try? JSONDecoder().decode(TerminalTheme.self, from: Data(##"{"id":"custom-x","background":"#ffffff","foreground":"red","ansi":["#010203","zz"]}"##.utf8))
+check(damaged?.background == 0xFFFFFF && damaged?.isLight == true && damaged?.foreground == TerminalTheme.all[0].foreground && damaged?.ansi.count == 16 && damaged?.ansi[0] == 0x010203 && damaged?.ansi[1] == TerminalTheme.all[0].ansi[1], "damaged colors are replaced")
+TerminalTheme.custom = [mine]; check(TerminalTheme.named(mine.id) == mine, "custom theme is found"); TerminalTheme.custom = []
+for t in TerminalTheme.all {
+    let back = try? TerminalTheme(iTerm: t.iTermData(), name: t.name)
+    check(back?.ansi == t.ansi && back?.background == t.background && back?.foreground == t.foreground && back?.isLight == t.isLight, "\(t.id) survives .itermcolors")
+}
+var scheme = try! PropertyListSerialization.propertyList(from: TerminalTheme.all[0].iTermData(), format: nil) as! [String: Any]
+func imported() -> TerminalTheme? { try? TerminalTheme(iTerm: PropertyListSerialization.data(fromPropertyList: scheme, format: .xml, options: 0), name: "x") }
+scheme["Cursor Color"] = scheme["Background Color"]; check(imported()?.accent == TerminalTheme.all[0].ansi[4], "an invisible cursor is not the accent")
+scheme["Ansi 1 Color"] = ["Red Component": 1.0, "Green Component": 0.0, "Blue Component": 0.0, "Color Space": "P3"]; check(imported()?.ansi[1] == 0xFF0000, "wide colors are clamped")
+scheme["Ansi 9 Color"] = nil; check(imported() == nil && (try? TerminalTheme(iTerm: Data("x".utf8), name: "")) == nil, "incomplete schemes are refused")
+
+// File lists
+var fa = FileRow(id: Data([1]), name: "a10"), fb = FileRow(id: Data([2]), name: "a9"), fc = FileRow(id: Data([3]), name: "z")
+fa.size = 1; fb.size = 5; fc.isFolder = true; fa.modified = Date(timeIntervalSince1970: 9); fb.modified = Date(timeIntervalSince1970: 3)
+check(FileRow.sorted([fa, fb, fc]).map(\.name) == ["z", "a9", "a10"] && FileRow.sorted([fa, fb, fc], ascending: false).map(\.name) == ["z", "a10", "a9"], "names sort naturally, folders first")
+check(FileRow.sorted([fa, fb, fc], by: .size).map(\.name) == ["z", "a10", "a9"] && FileRow.sorted([fa, fb, fc], by: .modified, ascending: false).map(\.name) == ["z", "a10", "a9"], "sort by size and date")
+let lf = dir.appendingPathComponent("local")
+try! FileManager.default.createDirectory(at: lf, withIntermediateDirectories: true)
+try! Data("abc".utf8).write(to: lf.appendingPathComponent("檔 1.txt")); try! LocalFolder.create("sub", in: lf)
+symlink("sub", lf.appendingPathComponent("link").path); symlink("gone", lf.appendingPathComponent("broken").path)
+let ll = FileRow.sorted(try! LocalFolder.list(lf))
+check(ll.map(\.name) == ["link", "sub", "檔 1.txt", "broken"] && ll[0].isLink && ll[0].isFolder && !ll[3].isFolder && !ll[3].isRegular && ll[2].size == 3 && ll[2].permissions.hasPrefix("rw"), "local folder: \(ll.map(\.name))")
+check((try? LocalFolder.create("sub", in: lf)) == nil && (try? LocalFolder.create("../x", in: lf)) == nil && (try? LocalFolder.create("", in: lf)) == nil, "bad folder names are refused")
+try! Data("z".utf8).write(to: lf.appendingPathComponent("b.txt"))
+check((try? LocalFolder.rename(lf.appendingPathComponent("b.txt"), to: "檔 1.txt")) == nil && (try? Data(contentsOf: lf.appendingPathComponent("檔 1.txt"))) == Data("abc".utf8), "local rename never replaces")
+check((try? LocalFolder.rename(lf.appendingPathComponent("b.txt"), to: "B.txt")) != nil && (try! LocalFolder.list(lf)).contains { $0.name == "B.txt" }, "local rename can change case")
+check(LocalFolder.resolve("~", in: lf).path == NSHomeDirectory() && LocalFolder.resolve("sub/..", in: lf).path == lf.standardizedFileURL.path && LocalFolder.resolve("/tmp/x", in: lf).path == "/tmp/x" && LocalFolder.resolve(" ", in: lf) == lf, "typed local paths")
+
 var pt = PlainText(); check("中\u{1b}]0;t\u{7}文\r\n".utf8.map { pt.feed([$0]) }.joined() == "中文\n", "plain text survives any chunk boundary")
 
 let sf = ScriptFolder(url: dir.appendingPathComponent("Scripts"))
@@ -702,6 +737,98 @@ check((try? sf.save("b", "x", replacing: "登入")) == nil && (try? sf.read("b")
 try! sf.save("c", "3", replacing: "登入")
 check(sf.names() == ["b.js", "c.js"] && (try? sf.read("c")) == "3", "script rename")
 check((try? sf.file("../x")) == nil && (try? sf.file("")) == nil, "script names stay in the folder")
+
+// MARK: Asking tools
+do {
+    let q = ToolQuery("kubectl logs -n kafka br")!
+    check(q.arguments == ["__complete", "logs", "-n", "kafka", ""] && q.current == "br" && !q.needsCheck, "tool: arguments")
+    check(q.key == ToolQuery("k logs -n kafka brok")!.key && q.key != ToolQuery("kubectl logs -n other br")!.key, "tool: one answer while a word is typed")
+    check(ToolQuery("kubectl logs --na")!.asked == "--" && ToolQuery("kubectl logs -")!.asked == "-" && ToolQuery("kubectl -n=ka")!.asked == "-n=ka" && ToolQuery("kubectl get pod/w")!.asked == "pod/w", "tool: what is asked")
+    for l in ["kubectl", "kubectl -n $NS get ", "kubectl get `x` ", "sudo docker logs ", "/tmp/kubectl get ", "./docker ps ", "nope get ", "kubectl exec p -- ", "kubectl logs \"we", "kubectl logs 'web'", "kubectl --kubeconfig ~/x get ", "echo 'kubectl get ", "ls "] {
+        check(ToolQuery(l) == nil, "tool: not asked for \(l)")
+    }
+    check(ToolQuery("cd x && FOO='a b' docker logs ")?.variables == ["FOO": "a b"] && ToolQuery("flux get ", allowed: ["flux"])?.needsCheck == true, "tool: variables and allowed tools")
+    check(ToolQuery.unknownProgram("flux get ") == "flux" && ToolQuery.unknownProgram("docker ps ") == nil && ToolQuery.unknownProgram("./x y ") == nil && ToolQuery.unknownProgram("flux") == nil, "tool: unknown programs")
+    check(q.contextArguments == ["config", "current-context"] && ToolQuery("kubectl --context=prod get ")!.contextArguments == nil && ToolQuery("kubectl --context prod get ")!.givenContext == "prod" && ToolQuery("docker ps ")!.contextArguments == nil, "tool: context")
+
+    let r = ToolQuery.reply("context prod\nbroker-0\nbroker-1\tKafka\n_activeHelp_ hi\nbad\u{1b}[31m\nbroker-0\n:4\n")!
+    check(r.names.map(\.name) == ["broker-0", "broker-1"] && r.names[1].detail == "Kafka" && r.context == "prod" && !r.goesOn, "tool: answer")
+    check(ToolQuery.reply("x\n:1") == nil && ToolQuery.reply("Error: unknown command") == nil && ToolQuery.reply("") == nil && ToolQuery.reply("yaml\n:8")!.names.isEmpty, "tool: errors and file names")
+    check(q.items(r, table: []).map(\.insert) == ["oker-0 ", "oker-1 "] && ToolQuery("kubectl logs x")!.items(r, table: []).isEmpty, "tool: only what matches")
+    let odd = ToolQuery.reply("a b;rm\n:0")!
+    check(ToolQuery("docker rm ")!.items(odd, table: []).map(\.insert) == ["a\\ b\\;rm "], "tool: names cannot become commands")
+    let table = try! CompletionTable(String(contentsOfFile: "Resources/completions.txt", encoding: .utf8))
+    func merged(_ l: String, _ answer: String) -> [CompletionTable.Item] { ToolQuery(l)!.items(ToolQuery.reply(answer)!, table: table.items(for: l)) }
+    let sub = merged("docker ", "attach\tAttach\nps\tList containers\nlogs\tFetch\n:4")
+    check(sub.map(\.title) == ["ps", "logs", "attach"], "tool: table first, only what exists \(sub.map(\.title))")
+    let opts = merged("kubectl get pods -", "--all-namespaces\tAll\n-A\tAll\n--chunk-size\tSize\n--zz=\tZ\n:2")
+    check(opts.contains { $0.title.contains("--all-namespaces") } && opts.filter { $0.title.contains("-A") }.count == 1 && opts.contains { $0.title == "--zz=" && $0.insert.hasSuffix("=") }, "tool: options")
+    check(merged("kubectl get pods -o=", "json\nyaml\n:4").map(\.insert).suffix(2) == ["json ", "yaml "], "tool: value after =")
+
+    // A stand-in for kubectl, on this Mac and through a shell like the one on a host.
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bolt-tool-" + UUID().uuidString), home = dir.appendingPathComponent("w x")
+    try! FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    func tool(_ name: String, _ text: String) { let f = dir.appendingPathComponent(name); try! text.write(to: f, atomically: true, encoding: .utf8); chmod(f.path, 0o755) }
+    tool("kubectl", "#!/bin/sh\n[ \"$1\" = config ] && { echo ${KUBECONFIG:-test}; exit; }\nprintf '%s\\t%s\\n' \"n$#\" \"$*\"\nbasename \"$PWD\"\necho :4\necho noise >&2\n")
+    tool("slowtool", "#!/bin/sh\n# \(ToolQuery.marker)\nsleep 30 & sleep 30\n")
+    tool("plain", "#!/bin/sh\ntouch \"$0.ran\"\necho :4\n")
+    let env = ["PATH": dir.path + ":/usr/bin:/bin"]
+    let here = ToolQuery("KUBECONFIG=k1 kubectl logs -n 'a b' w")!.ask(env, folder: home.path, limit: 10)
+    check(here?.names.map(\.name) == ["n5", "w x"] && here?.names[0].detail == "__complete logs -n a b" && here?.context == "k1", "tool: asked here \(String(describing: here))")
+    let began = Date()
+    check(ToolQuery("slowtool x ", allowed: ["slowtool"])!.ask(env, folder: nil, limit: 0.5) == nil && Date().timeIntervalSince(began) < 5, "tool: gives up")
+    check(ToolQuery("plain x ", allowed: ["plain"])!.ask(env, folder: nil, limit: 5) == nil && ToolQuery("gone x ", allowed: ["gone"])!.ask(env, folder: nil, limit: 5) == nil, "tool: missing or different")
+
+    let c = CommandChannel(try! SFTPConnection(Launch(program: "sh", args: ["-c", "echo motd; exec /bin/sh"]), program: "/bin/sh", helper: dir, environment: env, ask: { _ in nil }, onEnd: { _ in }))
+    func run(_ s: String, _ limit: Double = 10) -> String? { let d = DispatchSemaphore(value: 0); var out: String?; c.run(s, limit: limit) { out = $0; d.signal() }; d.wait(); return out }
+    let there = run(ToolQuery("KUBECONFIG='k;1' kubectl logs \"it's\" ")!.script()).flatMap(ToolQuery.reply)
+    check(there?.context == "k;1" && there?.names.first?.detail == "__complete logs it's", "tool: asked on a host \(String(describing: there))")
+    check(run("sleep 5", 0.3) == nil && run("echo still").map(\.trimmed) == "still", "tool: a slow answer does not block")
+    check(run(ToolQuery("plain x ", allowed: ["plain"])!.script()).flatMap(ToolQuery.reply) == nil && !FileManager.default.fileExists(atPath: dir.path + "/plain.ran"), "tool: unknown programs are never started")
+    check(run(ToolQuery.check("slowtool") + " && echo yes")?.trimmed == "yes", "tool: check on a host")
+    c.close(); check(run("echo x", 5) == nil, "tool: closed")
+    try? FileManager.default.removeItem(at: dir)
+
+    check(ShellPlace.identity("me@web:~$ ") == "me@web" && ShellPlace.identity("me@web's password: ") == nil && ShellPlace.identity("% ") == nil, "tool: identity of a prompt")
+    var h = Host(name: "x", kind: .gcloud); h.address = "vm"; h.remoteCommand = "sudo -i"
+    check((try? Launch.commands(h))?.args.last == CommandChannel.remoteCommand, "tool: gcloud")
+    h.kind = .aws; check((try? Launch.commands(h)) == nil, "tool: not for SSM")
+}
+
+// MARK: Completion
+do {
+    let table = try! CompletionTable(String(contentsOfFile: "Resources/completions.txt", encoding: .utf8))
+    func titles(_ line: String) -> [String] { table.items(for: line).map(\.title) }
+    func inserts(_ line: String) -> [String] { table.items(for: line).map(\.insert) }
+    check(titles("docker").contains("ps") && titles("docker").contains("logs") && inserts("docker")[0] == " ps ", "complete: a command without a space")
+    check(inserts("docker ")[0] == "ps " && Set(titles("docker p")) == ["ps", "pull", "push", "port"] && inserts("docker pu") == ["ll ", "sh "], "complete: subcommands")
+    check(titles("docker logs").isEmpty && titles("docker logs ").isEmpty && titles("docker nope ").isEmpty && titles("doc").isEmpty && titles("ls ").isEmpty, "complete: the shell keeps Tab where nothing is known")
+    check(inserts("docker logs --fo") == ["llow "] && titles("docker logs web -").contains("--tail") && !titles("docker logs -f -").contains("-f, --follow"), "complete: options")
+    check(titles("docker compose").contains("up") && titles("docker compose -f a.yml ").contains("up") && inserts("docker compose up -d") == [], "complete: nested, with options in between")
+    check(titles("kubectl -n kafka get po") == ["pods"] && titles("k get pods -o ") == ["wide", "yaml", "json", "name"] && inserts("k get pods -o y") == ["aml "], "complete: values")
+    check(titles("kubectl -n ").isEmpty && titles("kubectl --unknown x ge") == ["get"] && titles("kubectl exec pod -- ").isEmpty, "complete: values that are not known")
+    check(titles("sudo -u app docker ").contains("ps") && titles("A=1 time docker ").contains("ps") && titles("cd x && docker ").contains("ps") && titles("echo 'docker ").isEmpty && titles("cat docker ").isEmpty, "complete: where a command starts")
+    check(titles("/opt/kafka/bin/kafka-topics.sh --bootstrap-server b:9092 ").contains("--list") && titles("kafka-topics --topic ").isEmpty && titles("journalctl").contains("-f, --follow"), "complete: commands with options only")
+    var names: [String] = []
+    func walk(_ n: [CompletionTable.Node], _ at: String) {
+        let all = n.flatMap(\.names)
+        if Set(all).count != all.count { names.append(at) }
+        for x in n { if x.english.isEmpty || x.chinese.isEmpty { names.append(at + x.names[0]) }; walk(x.commands, at + x.names[0] + " "); walk(x.options, at + x.names[0] + " ") }
+    }
+    walk(table.roots, "")
+    check(names.isEmpty, "complete: table without duplicates or gaps \(names)")
+    check((try? CompletionTable("a :: b")) == nil && (try? CompletionTable("a :: b :: c\n    d :: e :: f")) == nil, "complete: broken tables are refused")
+    for l in ["me@web:~$ docker p", "[me@web ~]# docker p", "➜  src git:(main) ✗ docker p", "web% docker p", "~/a $ b ❯ docker p"] {
+        check(titles(CompletionTable.command(onScreen: l, prompt: nil)).contains("ps"), "complete: prompt \(l)")
+    }
+    check(CompletionTable.command(onScreen: "odd: docker p", prompt: "odd: ") == "docker p" && CompletionTable.command(onScreen: "x$ docker p", prompt: "old: ").trimmed == "docker p", "complete: remembered prompt")
+    var t = TypedLine()
+    func type(_ s: String) { t.type(ArraySlice(s.utf8)) }
+    type("d"); type("ox"); type("\u{7f}"); check(t.text == "do", "typed: backspace")
+    type("\u{1b}[A"); check(t.text == nil, "typed: arrows make it unknown"); type("x"); check(t.text == nil, "typed: stays unknown")
+    type("\r"); type("中"); check(t.text == "中", "typed: starts again after Return")
+    type("\t"); check(t.text == nil, "typed: Tab"); type("\u{3}"); check(t.isEmpty, "typed: Ctrl-C")
+}
 
 try? FileManager.default.removeItem(at: dir)
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")

@@ -112,7 +112,7 @@ extension FileBrowser {
     }
 
     func delete(_ items: [RemoteEntry]) {
-        run(title: Self.title(items.map(\.name)), kind: .delete) { try $0.delete(items); return [] }
+        run(title: Self.label(items.map(\.name)), kind: .delete) { try $0.delete(items); return [] }
     }
 
     // MARK: Editing
@@ -239,7 +239,7 @@ extension FileBrowser {
     func scp(upload files: [URL]? = nil, path: String, to folder: URL? = nil) {
         do {
             let launch = try Launch.scp(host, upload: files != nil, path: path)
-            let title = files.map { Self.title($0.map(\.lastPathComponent)) } ?? Self.title([RemotePath(path).name])
+            let title = files.map { Self.label($0.map(\.lastPathComponent)) } ?? Self.label([RemotePath(path).name])
             let t = add(Transfer(title: title, kind: files != nil ? .upload : .download, usesSCP: true))
             ShellEnvironment.shared.whenReady { [self] env in
                 let ended = DispatchSemaphore(value: 0)

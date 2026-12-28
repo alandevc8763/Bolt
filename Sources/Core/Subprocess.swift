@@ -3,7 +3,7 @@ import Foundation
 enum Subprocess {
     /// Starts a program in its own process group, so that killing the group also ends
     /// whatever it started. Only the given descriptors are inherited. nil input is /dev/null.
-    static func spawn(_ program: String, _ argv: [String], _ env: [String: String], input: Int32? = nil, output: Int32, error: Int32) throws -> pid_t {
+    static func spawn(_ program: String, _ argv: [String], _ env: [String: String], input: Int32? = nil, output: Int32, error: Int32, folder: String? = nil) throws -> pid_t {
         var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?
         posix_spawn_file_actions_init(&actions); posix_spawnattr_init(&attributes)
         defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
@@ -11,7 +11,7 @@ enum Subprocess {
         else { posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0) }
         posix_spawn_file_actions_adddup2(&actions, output, 1)
         posix_spawn_file_actions_adddup2(&actions, error, 2)
-        posix_spawn_file_actions_addchdir_np(&actions, NSHomeDirectory())
+        posix_spawn_file_actions_addchdir_np(&actions, folder ?? NSHomeDirectory())
         posix_spawnattr_setpgroup(&attributes, 0)
         var defaults = sigset_t(), none = sigset_t()
         sigfillset(&defaults); sigemptyset(&none)

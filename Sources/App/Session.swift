@@ -39,6 +39,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             self?.recorder?.append(bytes)
             self?.script?.receive(bytes)
         }
+        if forward == nil { view.completions = CompletionSource(host: host, view: view) }
         view.onReturnWhenEnded = { [weak self] in self?.start() }
         view.onInterruptWhenEnded = { [weak self] in self?.stopWaiting() }
         start()
@@ -174,6 +175,9 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         }
         view.resetRecent()
         view.hasTyped = false
+        view.typedLine = TypedLine()
+        view.firstIdentity = nil
+        view.completions?.reset()
         startedAt = Date()
         view.keepsRecent = forward != nil || host.kind == .aws || reconnects
         state = .starting
@@ -227,6 +231,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 
     func close() {
         closed = true
+        view.completions?.close()
         retry?.cancel()
         stopSecrets()
         stopScript()
@@ -272,6 +277,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 
     private func end(_ reason: String, exitCode: Int32? = nil) {
         state = .ended(reason)
+        view.completions?.close()
         stopSecrets()
         view.isEnded = true
         forwardIsUp = false
@@ -386,7 +392,12 @@ extension Session: ScriptTerminal {
 }
 
 final class BoltTerminalView: LocalProcessTerminalView {
-    var isEnded = false
+    var isEnded = false { didSet { if isEnded { CompletionMenu.shared.typed([13], in: self) } } }
+    /// For completing commands.
+    var typedLine = TypedLine()
+    var completions: CompletionSource?
+    /// `user@host` of the first prompt, to notice when the user has gone on to somewhere else.
+    var firstIdentity: String?
     var onReturnWhenEnded: (() -> Void)?
     var onInterruptWhenEnded: (() -> Void)?
     /// The user sent something since the process started.
@@ -418,6 +429,14 @@ final class BoltTerminalView: LocalProcessTerminalView {
             if data.first == 13 { onReturnWhenEnded?() } else if data.first == 3 { onInterruptWhenEnded?() }
             return
         }
+        if !isAutomatic {
+            if typedLine.isEmpty {
+                typedLine.began(after: textBeforeCursor)
+                if firstIdentity == nil { firstIdentity = typedLine.prompt.flatMap(ShellPlace.identity) }
+            }
+            typedLine.type(data)
+            CompletionMenu.shared.typed(data, in: self)
+        }
         super.send(source: source, data: data)
         if !isAutomatic { hasTyped = true; onTyped?(data) }
     }
@@ -433,7 +452,10 @@ final class BoltTerminalView: LocalProcessTerminalView {
         isAutomatic = before
     }
 
-    func sendAutomatically(_ text: String) { automatically { send(txt: text) } }
+    func sendAutomatically(_ text: String) {
+        automatically { send(txt: text) }
+        if text.hasSuffix("\r") { typedLine.type([13]) } else { typedLine.forget() }
+    }
 
     /// Answers to the program's queries, mouse reports and focus changes come through here.
     override func send(source: Terminal, data: ArraySlice<UInt8>) { automatically { super.send(source: source, data: data) } }

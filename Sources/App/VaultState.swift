@@ -97,7 +97,7 @@ extension AppState {
         editing = h
     }
 
-    var showsVault: Bool { currentIndex == nil }
+    var showsVault: Bool { currentIndex == nil && !showsDual }
 
     func showVault(_ s: VaultSection? = nil) {
         if let s { section = s }

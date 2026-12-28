@@ -125,6 +125,9 @@ struct Launch: Hashable {
         return launch
     }
 
+    /// The same connection, with a plain shell that reads commands from standard input.
+    static func commands(_ host: Host) throws -> Launch { try files(host, scp: CommandChannel.remoteCommand) }
+
     private static func files(_ host: Host, scp command: String?) throws -> Launch {
         // First, because ssh keeps the first value it sees. With -s in front, a remote command
         // hidden in the user's arguments becomes an unknown subsystem name and is never run.

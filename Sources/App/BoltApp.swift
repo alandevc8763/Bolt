@@ -72,6 +72,7 @@ struct BoltApp: App {
                 Button(L("Scripts", "腳本")) { state.toggleTools(.scripts) }.keyboardShortcut("j", modifiers: [.command, .shift])
                 Button(L("Forwarding", "轉發")) { state.toggleTools(.forwards) }.keyboardShortcut("f", modifiers: [.command, .shift])
                 Button(L("Files", "檔案")) { state.toggleTools(.files) }.keyboardShortcut("e", modifiers: [.command, .shift])
+                Button(L("Files in Two Columns", "雙欄檔案")) { state.openDualFiles() }.keyboardShortcut("e", modifiers: [.command, .option])
                 Divider()
                 Button(L("Next Tab", "下一個分頁")) { state.cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
                 Button(L("Previous Tab", "上一個分頁")) { state.cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
@@ -97,7 +98,7 @@ struct BoltApp: App {
     }
 
     private func find(_ action: NSTextFinder.Action) {
-        if state.showsVault { state.section = .hosts; DispatchQueue.main.async { state.searchRequest += 1 }; return }
+        if state.currentIndex == nil { state.showVault(); state.section = .hosts; DispatchQueue.main.async { state.searchRequest += 1 }; return }
         let item = NSMenuItem()
         item.tag = action.rawValue
         state.currentSession?.view.performFindPanelAction(item)
@@ -112,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CompletionMenu.shared.install()
         // open -a Bolt --args --exec "gcloud compute ssh vm"
         let args = CommandLine.arguments
         for (flag, value) in zip(args, args.dropFirst()) where flag == "--exec" {

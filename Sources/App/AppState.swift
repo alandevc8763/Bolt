@@ -99,6 +99,11 @@ final class AppState: ObservableObject {
     @Published var editingScript: EditingScript?
     /// SFTP connections by command line, so all terminals on one host share one.
     @Published private(set) var browsers: [Launch: FileBrowser] = [:]
+    /// The tab with two columns of files. What it shows is kept while it is closed.
+    let dual = DualFiles()
+    @Published var dualIsOpen = false
+    static let dualTab = UUID()
+    @Published private(set) var customThemes: [TerminalTheme] = [] { didSet { TerminalTheme.custom = customThemes } }
     /// Off by default: output can contain secrets.
     @AppStorage("recordNewSessions") var recordNewSessions = false
     @AppStorage("fontSize") private(set) var fontSize = 13.0
@@ -122,6 +127,7 @@ final class AppState: ObservableObject {
     private let workspaceFile = JSONFile<Workspace>.standard("workspaces.json")
     private let tagFile = JSONFile<AliasTags>.standard("ssh-tags.json")
     private let highlightFile = JSONFile<HighlightRule>.standard("highlights.json")
+    private let themeFile = JSONFile<TerminalTheme>.standard("themes.json")
     private let forwardFile = JSONFile<Forward>.standard("forwards.json")
     /// Files that failed to load are never written, so their contents are not lost.
     private var unreadable = Set<URL>()
@@ -139,6 +145,8 @@ final class AppState: ObservableObject {
         workspaces = load(workspaceFile)
         forwards = load(forwardFile)
         highlightRules = FileManager.default.fileExists(atPath: highlightFile.url.path) ? load(highlightFile) : HighlightRule.defaults
+        customThemes = load(themeFile)
+        TerminalTheme.custom = customThemes // didSet does not run in init
         loaded = true
         applyAppearance()
         reloadSSHConfig()
@@ -286,14 +294,15 @@ final class AppState: ObservableObject {
     /// Ends connections whose terminals are all closed, once their transfers are done.
     func pruneBrowsers() {
         guard !browsers.isEmpty, copyRequest == nil else { return }
-        let used = Set(tabs.flatMap(\.root.sessions).compactMap { try? Launch.sftp($0.host) })
+        let used = Set(tabs.flatMap(\.root.sessions).compactMap { try? Launch.sftp($0.host) } + (dualIsOpen ? dual.launches : []))
         for (launch, b) in browsers where !used.contains(launch) && !b.isTransferring && b.edits.isEmpty && !browsers.values.contains(where: { $0.canResume(to: b) }) { drop(b) }
     }
 
     // MARK: Forwards
 
     func toggleTools(_ tab: ToolsTab) {
-        if showsVault, let s = VaultSection(rawValue: tab.rawValue) { section = s; return }
+        if showsDual, tab == .files { return }
+        if showsVault || showsDual, let s = VaultSection(rawValue: tab.rawValue) { showVault(s); return }
         if showTools && toolsTab == tab { showTools = false } else { toolsTab = tab; showTools = true }
     }
 
@@ -619,6 +628,7 @@ final class AppState: ObservableObject {
         if shownTunnel != nil { shownTunnel = nil; return }
         guard key?.sheetParent == nil else { return }
         if let key, let main = NSApp.boltWindow, key !== main { key.performClose(nil); return } // Settings
+        if showsDual { closeDualFiles(); return }
         guard let s = currentSession else {
             // In the vault, ⌘W must not take the open connections down with the window.
             if tabs.isEmpty { key?.performClose(nil) } else { NSSound.beep() }
@@ -697,6 +707,19 @@ final class AppState: ObservableObject {
     }
 
     func setTheme(_ id: String) { themeID = id; applyAppearance() }
+
+    /// Adds or changes a theme of the user's own, and uses it.
+    func save(_ t: TerminalTheme) {
+        if let i = customThemes.firstIndex(where: { $0.id == t.id }) { customThemes[i] = t } else { customThemes.append(t) }
+        store(customThemes, in: themeFile)
+        setTheme(t.id)
+    }
+
+    func delete(_ t: TerminalTheme) {
+        customThemes.removeAll { $0.id == t.id }
+        store(customThemes, in: themeFile)
+        if themeID == t.id { setTheme(TerminalTheme.all[0].id) }
+    }
 
     private func applyAppearance() {
         Theme.current = .named(themeID)

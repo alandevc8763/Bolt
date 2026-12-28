@@ -192,24 +192,25 @@ final class FileBrowser: ObservableObject {
 
     func download(_ items: [RemoteEntry], to folder: URL) {
         guard !items.isEmpty else { return }
-        run(title: Self.title(items.map(\.name)), kind: .download) { try $0.download(items, to: folder) }
+        run(title: Self.label(items.map(\.name)), kind: .download) { try $0.download(items, to: folder) }
     }
 
-    func upload(_ files: [URL]) {
+    /// Into the folder being shown, or the given one.
+    func upload(_ files: [URL], to folder: RemotePath? = nil) {
         guard !files.isEmpty else { return }
-        let directory = path
+        let directory = folder ?? path
         resolve(files.map(SFTPTransfer.remoteName), in: directory) { [self] replacing, skipping in
             startUpload(files.filter { !skipping.contains(SFTPTransfer.remoteName($0)) }, to: directory, replacing: replacing)
         }
     }
 
-    /// Copies files from this host to the folder that `destination` shows.
-    func copy(_ items: [RemoteEntry], to destination: FileBrowser, then done: @escaping () -> Void = {}) {
-        let directory = destination.path
+    /// Copies files from this host to the folder that `destination` shows, or the given one.
+    func copy(_ items: [RemoteEntry], to destination: FileBrowser, in folder: RemotePath? = nil, then done: @escaping () -> Void = {}) {
+        let directory = folder ?? destination.path
         destination.resolve(items.map(\.name), in: directory) { [self] replacing, skipping in
             let rest = items.filter { !skipping.contains($0.name) }
             if !rest.isEmpty {
-                run(title: Self.title(rest.map(\.name)) + " → " + destination.host.shortName, kind: .copy, destination: destination) { try $0.copy(rest, to: directory, replacing: replacing); return [] }
+                run(title: Self.label(rest.map(\.name)) + " → " + destination.host.shortName, kind: .copy, destination: destination) { try $0.copy(rest, to: directory, replacing: replacing); return [] }
             }
             done()
         }
@@ -245,7 +246,7 @@ final class FileBrowser: ObservableObject {
 
     func startUpload(_ files: [URL], to directory: RemotePath, replacing: Set<String>) {
         guard !files.isEmpty else { return }
-        run(title: Self.title(files.map(\.lastPathComponent)), kind: .upload) { try $0.upload(files, to: directory, replacing: replacing); return [] }
+        run(title: Self.label(files.map(\.lastPathComponent)), kind: .upload) { try $0.upload(files, to: directory, replacing: replacing); return [] }
     }
 
     func add(_ t: Transfer) -> Transfer { transfers.insert(t, at: 0); startTimer(); return t }
@@ -322,6 +323,8 @@ final class FileBrowser: ObservableObject {
         }
     }
 
+    /// Names a transfer; `title` is for the middle of a sentence.
+    static func label(_ names: [String]) -> String { names.count == 1 ? names[0] : L("\(names.count) items", "\(names.count) 個項目") }
     static func title(_ names: [String]) -> String { names.count == 1 ? L("“\(names[0])”", "「\(names[0])」") : L("\(names.count) of these items", " \(names.count) 個項目") }
 }
 
@@ -379,8 +382,6 @@ private struct FileList: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var browser: FileBrowser
     @State private var selection = Set<RemotePath>()
-    @State private var typedPath = ""
-    @FocusState private var editingPath: Bool
     @State private var dropping = false
     @AppStorage("showHiddenFiles") private var showHidden = false
 
@@ -398,26 +399,14 @@ private struct FileList: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch browser.state {
-        case .connecting(let notice):
-            VStack(spacing: 12) {
-                ProgressView()
-                Text(notice ?? L("Connecting to “\(browser.host.shortName)”…", "正在連線到「\(browser.host.shortName)」…")).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button(L("Cancel", "取消")) { state.closeFiles(browser) }.buttonStyle(QuietButton())
-            }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .ended(let reason):
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
-                HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }.buttonStyle(QuietButton()); Button(L("Reconnect", "重新連線")) { browser.connect() }.buttonStyle(PrimaryButton()) }
-                Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(LinkButton())
-            }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
-            transfers
-        case .ready:
+        if browser.state == .ready {
             header
             list
-            transfers
+            BrowserActivity(browser: browser)
             footer
+        } else {
+            BrowserStatus(browser: browser, showsSCP: $showsSCP)
+            BrowserActivity(browser: browser)
         }
     }
 
@@ -425,19 +414,7 @@ private struct FileList: View {
         HStack(spacing: 2) {
             icon("chevron.up", L("Parent Folder", "上一層")) { browser.go(browser.path.parent) }.disabled(browser.path.isRoot)
             icon("house", L("Login Folder", "登入時的資料夾")) { browser.go(typed: "~") }
-            TextField(L("Path", "路徑"), text: $typedPath).textFieldStyle(.plain).font(.callout).padding(.horizontal, 8).frame(height: 26)
-                .foregroundStyle(editingPath ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear)).focused($editingPath)
-                .overlay {
-                    // A text field cannot keep the end of a long path in view.
-                    if !editingPath {
-                        Text(typedPath).font(.callout).lineLimit(1).truncationMode(.head).padding(.horizontal, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                }
-                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Style.smallCorner))
-                .overlay(RoundedRectangle(cornerRadius: Style.smallCorner).strokeBorder(editingPath ? Style.accent.opacity(0.7) : Style.hairline))
-                .padding(.horizontal, 4).help(browser.path.display)
-                .onSubmit { editingPath = false; browser.go(typed: typedPath) }
+            PathField(path: browser.path.display) { browser.go(typed: $0) }
             if browser.isLoading { ProgressView().controlSize(.small).frame(width: 26, height: 26) } else { icon("arrow.clockwise", L("Refresh", "重新整理")) { browser.refresh() } }
             Menu {
                 Toggle(L("Show Hidden Files", "顯示隱藏檔"), isOn: $showHidden)
@@ -445,13 +422,13 @@ private struct FileList: View {
                 Button(L("New Folder…", "新增資料夾…")) { browser.newFolder() }
                 Button(L("Choose Editor…", "選擇編輯器…")) { FileBrowser.chooseEditor {} }
                 Button(L("Transfer with SCP…", "用 SCP 傳輸…")) { showsSCP = true }
+                Button(L("Open in Two Columns", "用雙欄開啟")) { state.openDualFiles(browser.host) }
                 Divider()
                 Button(L("Disconnect SFTP", "中斷 SFTP 連線")) { state.closeFiles(browser) }
             } label: { Image(systemName: "ellipsis") }.menuStyle(.button).buttonStyle(IconButton(size: 26)).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("More", "更多"))
         }
         .padding(.horizontal, 10).padding(.bottom, 8)
-        .onAppear { typedPath = browser.path.display }
-        .onChange(of: browser.path) { typedPath = browser.path.display; selection = [] }
+        .onChange(of: browser.path) { selection = [] }
     }
 
     private func icon(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
@@ -518,27 +495,6 @@ private struct FileList: View {
         return [size, date, e.attributes.permissions.isEmpty ? nil : e.attributes.permissions].compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder private var transfers: some View {
-        if let error = browser.error {
-            Divider()
-            HStack(alignment: .top) {
-                Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
-                Spacer(minLength: 4)
-                icon("xmark", L("Close", "關閉")) { browser.error = nil }
-            }.padding(8)
-        }
-        if !browser.edits.isEmpty {
-            Divider()
-            VStack(spacing: 8) { ForEach(browser.edits) { EditRow(edit: $0, browser: browser) } }.padding(8)
-        }
-        if !browser.transfers.isEmpty {
-            Divider()
-            ScrollView {
-                VStack(spacing: 10) { ForEach(browser.transfers) { TransferRow(transfer: $0, clear: browser.clear, resume: browser.resume) } }.padding(8)
-            }.frame(maxHeight: browser.transfers.count > 2 ? 190 : nil).fixedSize(horizontal: false, vertical: browser.transfers.count <= 2)
-        }
-    }
-
     private var footer: some View {
         HStack {
             Button(action: chooseUpload) { Label(L("Upload…", "上傳…"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
@@ -563,6 +519,81 @@ private struct FileList: View {
         p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = L("Upload", "上傳")
         p.message = L("Upload to \(browser.path.display)", "上傳到 \(browser.path.display)")
         p.begin { if $0 == .OK { browser.upload(p.urls) } }
+    }
+}
+
+/// While connecting, or after the connection ended.
+struct BrowserStatus: View {
+    @EnvironmentObject var state: AppState
+    @ObservedObject var browser: FileBrowser
+    @Binding var showsSCP: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if case .ended(let reason) = browser.state {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
+                HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }.buttonStyle(QuietButton()); Button(L("Reconnect", "重新連線")) { browser.connect() }.buttonStyle(PrimaryButton()) }
+                Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(LinkButton())
+            } else {
+                ProgressView()
+                Text(notice ?? L("Connecting to “\(browser.host.shortName)”…", "正在連線到「\(browser.host.shortName)」…")).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(L("Cancel", "取消")) { state.closeFiles(browser) }.buttonStyle(QuietButton())
+            }
+        }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var notice: String? { if case .connecting(let n) = browser.state { return n }; return nil }
+}
+
+/// Shows where a list is, and goes to what is typed.
+struct PathField: View {
+    let path: String, go: (String) -> Void
+    @State private var typed = ""
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        TextField(L("Path", "路徑"), text: $typed).textFieldStyle(.plain).font(.callout).padding(.horizontal, 8).frame(height: 26)
+            .foregroundStyle(editing ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear)).focused($editing)
+            .overlay {
+                // A text field cannot keep the end of a long path in view.
+                if !editing {
+                    Text(typed).font(.callout).lineLimit(1).truncationMode(.head).padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Style.smallCorner))
+            .overlay(RoundedRectangle(cornerRadius: Style.smallCorner).strokeBorder(editing ? Style.accent.opacity(0.7) : Style.hairline))
+            .padding(.horizontal, 4).help(path)
+            .onSubmit { editing = false; go(typed) }
+            .onAppear { typed = path }
+            .onChange(of: path) { typed = path }
+    }
+}
+
+/// Problems, open edits and transfers of one connection.
+struct BrowserActivity: View {
+    @ObservedObject var browser: FileBrowser
+
+    var body: some View {
+        if let error = browser.error {
+            Divider()
+            HStack(alignment: .top) {
+                Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                Spacer(minLength: 4)
+                Button { browser.error = nil } label: { Image(systemName: "xmark") }.buttonStyle(IconButton(size: 26)).help(L("Close", "關閉")).accessibilityLabel(L("Close", "關閉"))
+            }.padding(8)
+        }
+        if !browser.edits.isEmpty {
+            Divider()
+            VStack(spacing: 8) { ForEach(browser.edits) { EditRow(edit: $0, browser: browser) } }.padding(8)
+        }
+        if !browser.transfers.isEmpty {
+            Divider()
+            ScrollView {
+                VStack(spacing: 10) { ForEach(browser.transfers) { TransferRow(transfer: $0, clear: browser.clear, resume: browser.resume) } }.padding(8)
+            }.frame(maxHeight: browser.transfers.count > 2 ? 190 : nil).fixedSize(horizontal: false, vertical: browser.transfers.count <= 2)
+        }
     }
 }
 

@@ -8,6 +8,7 @@ Please do not open a public issue. Use [Report a vulnerability](https://github.c
 
 - **No servers and no telemetry.** Bolt has no account and no sync. Apart from connections you open, it only runs `gcloud` or `aws` when you ask it to import hosts, and asks GitHub for the latest version once a day. That request contains nothing about you or your hosts, though GitHub sees your IP address, as with any website. Turn it off in Settings → General.
 - **Connections are made by your own tools.** `ssh`, `gcloud` and `aws` do the authentication and encryption, with your configuration.
+- **The Tab menu** asks tools such as `kubectl` and `docker` for names when you press Tab, on SSH and gcloud hosts over a second connection with your login. It only runs their hidden `__complete` command and `kubectl config current-context`. Other programs are run only after you allow them and if they contain that command. Names with control characters are dropped and the rest is escaped before it is inserted. Turn it off in Settings → General.
 - **Passwords and key passphrases** are saved only if you choose to, in the macOS login keychain, and are not synced to iCloud. They are never put on a command line or in Bolt's own files.
 - **A saved password** is given to ssh only when it asks for the password of that user on that host, once per connection. Jump hosts and one-time codes are left to you.
 - **Private keys** stay where they are. Bolt reads their type and fingerprint and never copies them.

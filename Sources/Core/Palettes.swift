@@ -2,16 +2,18 @@ import Foundation
 
 /// Terminal colors as 0xRRGGBB.
 struct TerminalTheme: Identifiable, Equatable {
-    let id: String, name: String
+    var id: String, name: String
     var isLight = false
-    let background: UInt32, foreground: UInt32, accent: UInt32
-    let ansi: [UInt32]
+    var background: UInt32, foreground: UInt32, accent: UInt32
+    var ansi: [UInt32]
     /// Bright colors read better on dark backgrounds, except where a theme uses them for grays.
     var highlightsUseBright = true
 
     func highlight(_ c: HighlightRule.Color) -> UInt32 { ansi[c.rawValue + (highlightsUseBright ? 8 : 0)] }
 
-    static func named(_ id: String) -> TerminalTheme { all.first { $0.id == id } ?? all[0] }
+    /// Made or imported by the user.
+    static var custom: [TerminalTheme] = []
+    static func named(_ id: String) -> TerminalTheme { (all + custom).first { $0.id == id } ?? all[0] }
 
     /// WCAG contrast ratio.
     static func contrast(_ a: UInt32, _ b: UInt32) -> Double {

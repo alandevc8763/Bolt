@@ -20,6 +20,8 @@ struct MainView: View {
                         ToolsPanel().scrollContentBackground(.hidden).background(Style.panel).frame(width: max(270, toolsWidth))
                     }
                 }
+            } else if state.showsDual {
+                DualFilesView(dual: state.dual)
             } else {
                 VaultView()
             }
@@ -56,6 +58,7 @@ struct TabStrip: View {
                     .modifier(TabSurface(selected: state.showsVault, tint: nil))
             }
             .foregroundStyle(state.showsVault ? .primary : .secondary).help(L("Vault ⌘⇧K", "主機庫 ⌘⇧K"))
+            if state.dualIsOpen { DualTabItem() }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(state.tabs) { tab in
@@ -70,7 +73,7 @@ struct TabStrip: View {
             icon(L("Quick Connect ⌘K", "快速連線 ⌘K"), "plus") { state.showPalette = true }
             Spacer(minLength: 20)
             UpdateButton()
-            if !state.showsVault {
+            if state.currentIndex != nil {
                 icon(L("Split Right ⌘D", "向右分割 ⌘D"), "rectangle.split.2x1") { state.split(vertical: true) }
                 if state.canSync {
                     icon(L("Type in All Panes ⌥⌘I", "同步輸入到所有窗格 ⌥⌘I"), "keyboard.badge.ellipsis") { state.toggleSync() }
@@ -92,7 +95,7 @@ struct TabStrip: View {
 }
 
 /// The background of a tab, shared by the vault and the connections.
-private struct TabSurface: ViewModifier {
+struct TabSurface: ViewModifier {
     let selected: Bool, tint: UIColor?
     @State private var hovering = false
     func body(content: Content) -> some View {
