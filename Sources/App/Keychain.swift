@@ -31,7 +31,7 @@ struct KeychainPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageBar {
-                Button { edit = .identity(Identity()) } label: { Label(L("New Identity", "新增身分"), systemImage: "plus") }
+                Button { edit = .identity(Identity()) } label: { Label(L("New Identity", "新增身分"), systemImage: "plus") }.buttonStyle(PrimaryButton())
                 Button { edit = .generate } label: { Label(L("Generate Key", "產生金鑰"), systemImage: "key") }
                 Spacer()
                 LayoutToggle()
@@ -123,8 +123,8 @@ private struct SheetButtons: View {
             if let error { Text(error).font(.callout).foregroundStyle(.orange).lineLimit(3) }
             if busy { ProgressView().controlSize(.small) }
             Spacer()
-            Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(title, action: action).keyboardShortcut(.defaultAction).disabled(!enabled || busy)
+            Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+            Button(title, action: action).keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(!enabled || busy)
         }.padding(14)
     }
 }
@@ -266,8 +266,7 @@ struct KnownHostsPage: View {
                 Button(L("Delete…", "刪除…")) { deleting = shown.filter { selection.contains($0.id) } }.disabled(!shown.contains { selection.contains($0.id) })
             }
             if shown.isEmpty {
-                Text(q.isEmpty ? L("No host keys recorded yet.", "還沒有記錄任何主機金鑰。") : L("No matching hosts.\nHashed entries are only found by their complete host name.", "找不到符合的主機。\n已雜湊的項目要輸入完整的主機名稱才找得到。"))
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary).padding(58)
+                EmptyState(symbol: q.isEmpty ? "checkmark.shield" : "magnifyingglass", text: q.isEmpty ? L("No host keys recorded yet.", "還沒有記錄任何主機金鑰。") : L("No matching hosts.\nHashed entries are only found by their complete host name.", "找不到符合的主機。\n已雜湊的項目要輸入完整的主機名稱才找得到。"))
                 Spacer()
             } else {
                 List(shown, selection: $selection) { e in
@@ -318,9 +317,9 @@ struct TagChip: View {
 
     var body: some View {
         let color = Self.colors[Tags.colorIndex(tag, of: Self.colors.count)]
-        Text(tag).font(.caption).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(selected ? 0.32 : 0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(color.opacity(selected ? 0.8 : 0.35)))
+        Text(tag).font(.caption).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 1.5)
+            .background(color.opacity(selected ? 0.24 : 0.1), in: Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(selected ? 0.45 : 0.25)))
     }
 }
 
@@ -342,10 +341,9 @@ struct TagBar: View {
                             Button(L("Remove Tag…", "移除標籤…"), role: .destructive) { removing = tag }
                         }
                 }
-                if !chosen.isEmpty { Button(L("Clear", "清除")) { chosen = [] }.buttonStyle(.link) }
-            }.padding(.horizontal, 18).padding(.vertical, 7)
+                if !chosen.isEmpty { Button(L("Clear", "清除")) { chosen = [] }.buttonStyle(LinkButton()) }
+            }.padding(.horizontal, 18).padding(.bottom, 9)
         }
-        Divider()
             .confirmationDialog(L("Remove the tag “\(removing ?? "")” from all hosts?", "從所有主機移除標籤「\(removing ?? "")」?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
                 Button(L("Remove", "移除"), role: .destructive) { if let t = removing { state.replaceTag(t, with: nil); chosen.remove(t) } }
             } message: { Text(L("The hosts themselves are not affected.", "主機本身不受影響。")) }
@@ -380,8 +378,8 @@ struct TagNameSheet: View {
             TextField(L("Tags", "標籤"), text: $name).textFieldStyle(.roundedBorder).onSubmit(save)
             HStack {
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L("Save", "儲存"), action: save).keyboardShortcut(.defaultAction).disabled(Tags.parse(name).isEmpty)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+                Button(L("Save", "儲存"), action: save).keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(Tags.parse(name).isEmpty)
             }
         }
         .padding(18).frame(width: 320)

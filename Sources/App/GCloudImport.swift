@@ -47,11 +47,11 @@ struct GCloudImport: View {
             HStack {
                 Button(L("Select All", "全選")) { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Button(L("Import \(selected.count)", "匯入 \(selected.count) 台")) {
                     state.add(vms.filter { selected.contains($0.id) }.map { GCloud.host(for: $0, project: project) })
                     dismiss()
-                }.keyboardShortcut(.defaultAction).disabled(selected.isEmpty)
+                }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(selected.isEmpty)
             }.padding(14)
         }
         .frame(width: 600, height: 520)

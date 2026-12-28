@@ -187,11 +187,11 @@ struct ConnectionTestButton: View {
     var body: some View {
         HStack(spacing: 8) {
             if test.isRunning {
-                Button(L("Stop", "停止")) { test.cancel() }
+                Button(L("Stop", "停止")) { test.cancel() }.buttonStyle(QuietButton())
             } else {
                 Button(L("Test Connection", "測試連線")) { if case .success(let p) = probe { test.start(host, p) } }
                     .disabled({ if case .success = probe { return false } else { return true } }())
-                    .help(hint)
+                    .buttonStyle(QuietButton()).help(hint)
             }
             switch test.state {
             case .idle, .failed: EmptyView()

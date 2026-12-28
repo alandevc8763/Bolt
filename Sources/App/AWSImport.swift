@@ -59,11 +59,11 @@ struct AWSImport: View {
             HStack {
                 Button(L("Select All", "全選")) { selected = Set(shown.map(\.id)) }.disabled(shown.isEmpty)
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Button(L("Import \(selected.count)", "匯入 \(selected.count) 台")) {
                     state.add((found ?? []).filter { selected.contains($0.id) }.map { AWS.host(for: $0, profile: source.profile, region: source.region) })
                     dismiss()
-                }.keyboardShortcut(.defaultAction).disabled(selected.isEmpty)
+                }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(selected.isEmpty)
             }.padding(14)
         }
         .frame(width: 600, height: 520)

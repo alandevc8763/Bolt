@@ -168,13 +168,13 @@ struct UpdateSettings: View {
             LabeledContent(L("Version", "版本")) {
                 HStack {
                     Text(Updater.currentVersion)
-                    Button(L("Check Now", "立即檢查")) { updater.checkNow() }.disabled(updater.isBusy)
+                    Button(L("Check Now", "立即檢查")) { updater.checkNow() }.buttonStyle(LinkButton()).disabled(updater.isBusy)
                 }
             }
             Toggle(L("Check for updates automatically", "自動檢查更新"), isOn: $updater.checksAutomatically)
         } footer: {
             Text(L("Asks GitHub for the latest version once a day. Nothing about you or your hosts is sent, and nothing is installed until you say so.",
-                   "每天向 GitHub 查詢一次最新版本。不會送出你或主機的資料,也不會自己安裝。")).foregroundStyle(.secondary)
+                   "每天向 GitHub 查詢一次最新版本。不會送出你或主機的資料,也不會自己安裝。")).settingsNote().padding(.horizontal, 10)
         }
     }
 }

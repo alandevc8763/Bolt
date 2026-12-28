@@ -17,7 +17,7 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if state.showTools {
                         PanelDivider(width: $toolsWidth)
-                        ToolsPanel().scrollContentBackground(.hidden).background(.primary.opacity(0.05)).frame(width: toolsWidth)
+                        ToolsPanel().scrollContentBackground(.hidden).background(Style.panel).frame(width: max(270, toolsWidth))
                     }
                 }
             } else {
@@ -51,9 +51,9 @@ struct TabStrip: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { state.showVault() } label: {
-                Label(L("Vault", "主機庫"), systemImage: "square.grid.2x2.fill").padding(.horizontal, 12).padding(.vertical, 5)
-                    .background(state.showsVault ? UIColor.primary.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(Rectangle())
+                Label { Text(L("Vault", "主機庫")) } icon: { Image(systemName: "square.grid.2x2.fill").foregroundStyle(state.showsVault ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)) }
+                    .font(.callout.weight(.medium)).padding(.horizontal, 11).frame(height: 26)
+                    .modifier(TabSurface(selected: state.showsVault, tint: nil))
             }
             .foregroundStyle(state.showsVault ? .primary : .secondary).help(L("Vault ⌘⇧K", "主機庫 ⌘⇧K"))
             ScrollView(.horizontal, showsIndicators: false) {
@@ -82,12 +82,26 @@ struct TabStrip: View {
         .padding(.leading, 80).padding(.trailing, 12) // room for the window buttons
         .frame(height: 38)
         .background { WindowDrag() }
-        .background(.black.opacity(Theme.current.isLight ? 0.06 : 0.25))
+        .background(.black.opacity(Theme.current.isLight ? 0.05 : 0.28))
     }
 
     private func icon(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 28, height: 28).contentShape(Rectangle()) }
-            .foregroundStyle(.secondary).help(title).accessibilityLabel(title)
+        Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButton())
+            .help(title).accessibilityLabel(title)
+    }
+}
+
+/// The background of a tab, shared by the vault and the connections.
+private struct TabSurface: ViewModifier {
+    let selected: Bool, tint: UIColor?
+    @State private var hovering = false
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Style.smallCorner)
+        content
+            .background(tint?.opacity(selected ? 0.5 : hovering ? 0.32 : 0.22) ?? Style.fill(hovering: hovering, selected: selected), in: shape)
+            .overlay(shape.strokeBorder(selected ? Style.hairline : .clear))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }.animation(Style.feedback, value: hovering)
     }
 }
 
@@ -144,7 +158,7 @@ private struct PanelDivider: View {
                     .onChanged { g in
                         let from = start ?? width
                         start = from
-                        width = min(480, max(240, from - g.translation.width))
+                        width = min(480, max(270, from - g.translation.width))
                     }
                     .onEnded { _ in start = nil })
         }.zIndex(1)
@@ -155,6 +169,7 @@ struct TabItem: View {
     @ObservedObject var session: Session
     let count: Int, selected: Bool
     let select: () -> Void, close: () -> Void
+    @State private var hovering = false
     private var isWaiting: Bool { if case .waiting = session.state { return true }; return false }
 
     var body: some View {
@@ -165,14 +180,14 @@ struct TabItem: View {
             }
             Text(session.host.displayName).lineLimit(1).frame(maxWidth: 180)
             if count > 1 { Text("\(count)").font(.caption2).foregroundStyle(.secondary) }
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                .buttonStyle(.borderless).help(L("Close Tab", "關閉分頁")).accessibilityLabel(L("Close Tab", "關閉分頁"))
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                .buttonStyle(IconButton(size: 17)).opacity(hovering || selected ? 1 : 0).help(L("Close Tab", "關閉分頁")).accessibilityLabel(L("Close Tab", "關閉分頁"))
         }
         .font(.callout)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(session.tint?.color.opacity(selected ? 0.5 : 0.24) ?? (selected ? UIColor.primary.opacity(0.14) : .clear), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.leading, 10).padding(.trailing, 5).frame(height: 26)
         .foregroundStyle(selected || session.tint != nil ? .primary : .secondary)
-        .contentShape(Rectangle())
+        .modifier(TabSurface(selected: selected, tint: session.tint?.color))
+        .onHover { hovering = $0 }
         .onTapGesture(perform: select)
         .help(session.title)
         .contextMenu {
@@ -223,7 +238,7 @@ struct SessionView: View {
                     Button(L("Reconnect ⏎", "重新連線 ⏎")) { session.start(); state.focusTerminal() }
                     Button(L("Close ⌘W", "關閉 ⌘W")) { state.close(session) }
                 }
-                .font(.callout).padding(10).background(.primary.opacity(0.08))
+                .font(.callout).padding(.horizontal, 14).padding(.vertical, 9).background(.primary.opacity(0.06)).overlay(alignment: .top) { Divider() }
             } else if case .waiting(let reason) = session.state {
                 HStack {
                     Image(systemName: "arrow.clockwise").foregroundStyle(.orange)
@@ -232,7 +247,7 @@ struct SessionView: View {
                     Button(L("Reconnect Now ⏎", "立即重連 ⏎")) { session.start(); state.focusTerminal() }
                     Button(L("Stop", "停止")) { session.stopWaiting(); state.focusTerminal() }
                 }
-                .font(.callout).padding(10).background(.primary.opacity(0.08))
+                .font(.callout).padding(.horizontal, 14).padding(.vertical, 9).background(.primary.opacity(0.06)).overlay(alignment: .top) { Divider() }
             }
         }
         .background(UIColor(nsColor: Theme.background(session.tint)))

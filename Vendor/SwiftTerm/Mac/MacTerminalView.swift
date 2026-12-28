@@ -520,7 +520,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     func setupScroller()
     {
         if scroller == nil {
-            scroller = NSScroller(frame: .zero)
+            scroller = PlainScroller(frame: .zero)
             scroller.translatesAutoresizingMaskIntoConstraints = false
             addSubview(scroller)
 
@@ -536,6 +536,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         scroller.scrollerStyle = scrollerStyle
         scroller.knobProportion = 0.1
         scroller.isEnabled = false
+        scroller.isHidden = true
         if let progressBarView {
             addSubview(progressBarView, positioned: .above, relativeTo: scroller)
         }
@@ -627,6 +628,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     
     func updateScroller () {
         scroller.isEnabled = canScroll
+        scroller.isHidden = !canScroll
         scroller.doubleValue = scrollPosition
         scroller.knobProportion = scrollThumbsize
     }
@@ -2432,6 +2434,18 @@ extension TerminalViewDelegate {
     }
     
     public func iTermContent (source: TerminalView, content: ArraySlice<UInt8>) {
+    }
+}
+/// Draws only the knob, so that no track stands beside the text.
+private final class PlainScroller: NSScroller {
+    override var isOpaque: Bool { false }
+    override func draw(_ dirtyRect: NSRect) { drawKnob() }
+    override func drawKnob() {
+        let r = rect(for: .knob)
+        guard r.height > 0 else { return }
+        let bar = NSRect(x: r.midX - 3, y: r.minY + 2, width: 6, height: max(6, r.height - 4))
+        NSColor.labelColor.withAlphaComponent(0.28).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
     }
 }
 #endif

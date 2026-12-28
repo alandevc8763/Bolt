@@ -6,13 +6,13 @@ struct VaultView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(VaultSection.allCases) { NavItem(section: $0) }
                 Spacer()
-                SettingsLink { NavLabel(title: L("Settings", "設定"), symbol: "gearshape") }.buttonStyle(.plain)
+                SettingsLink { NavLabel(title: L("Settings", "設定"), symbol: "gearshape", selected: false) }.buttonStyle(.plain)
             }
             .padding(10).frame(width: 178).frame(maxHeight: .infinity)
-            .background(.primary.opacity(0.05))
+            .background(Style.panel)
             Divider()
             Group {
                 switch state.section {
@@ -33,13 +33,18 @@ struct VaultView: View {
 }
 
 private struct NavLabel: View {
-    let title: String, symbol: String
+    let title: String, symbol: String, selected: Bool
+    @State private var hovering = false
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).frame(width: 20)
-            Text(title)
+            Image(systemName: symbol).frame(width: 20).foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            Text(title).fontWeight(selected ? .medium : .regular)
             Spacer(minLength: 0)
-        }.padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
+        }
+        .padding(.horizontal, 9).frame(height: 32)
+        .background(Style.fill(hovering: hovering, selected: selected), in: RoundedRectangle(cornerRadius: Style.smallCorner))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }.animation(Style.feedback, value: hovering)
     }
 }
 
@@ -53,9 +58,8 @@ private struct NavItem: View {
             // Clicking the open section again goes back to its top level.
             if selected { state.hostGroup = ""; state.snippetGroup = "" }
             state.section = section
-        } label: { NavLabel(title: section.label, symbol: section.symbol) }
+        } label: { NavLabel(title: section.label, symbol: section.symbol, selected: selected) }
             .buttonStyle(.plain)
-            .background(selected ? UIColor.primary.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 8))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -65,9 +69,8 @@ private struct NavItem: View {
 struct PageBar<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
-        HStack(spacing: 8) { content }.controlSize(.large).padding(.horizontal, 16).padding(.vertical, 10)
+        HStack(spacing: 8) { content }.buttonStyle(QuietButton()).padding(.horizontal, 18).padding(.vertical, 11)
             .frame(maxWidth: .infinity)
-        Divider()
     }
 }
 
@@ -75,7 +78,7 @@ struct LayoutToggle: View {
     @AppStorage("vaultList") private var list = false
     var body: some View {
         Button { list.toggle() } label: { Image(systemName: list ? "square.grid.2x2" : "list.bullet") }
-            .buttonStyle(.borderless).help(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示")).accessibilityLabel(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示"))
+            .buttonStyle(IconButton()).help(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示")).accessibilityLabel(list ? L("Show as Cards", "以卡片顯示") : L("Show as List", "以清單顯示"))
     }
 }
 
@@ -86,8 +89,8 @@ struct CardGrid<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !title.isEmpty { Text(title).font(.headline) }
-            LazyVGrid(columns: list ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 215), spacing: 12)], spacing: list ? 6 : 12) { content }
+            if !title.isEmpty { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
+            LazyVGrid(columns: list ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: list ? 6 : 12) { content }
         }
     }
 }
@@ -103,28 +106,27 @@ struct Card<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            Image(systemName: symbol).font(.system(size: list ? 13 : 17, weight: .medium)).foregroundStyle(.white)
-                .frame(width: list ? 26 : 38, height: list ? 26 : 38)
-                .background(color, in: RoundedRectangle(cornerRadius: list ? 6 : 9))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).lineLimit(1)
+            IconTile(symbol: symbol, color: color, size: list ? 26 : 36)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(title).fontWeight(.medium).lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    // Beside the title, so that the line below keeps its full width.
+                    if !list { ForEach(tags.prefix(2), id: \.self) { TagChip(tag: $0) } }
+                }
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
-            Spacer(minLength: 0)
-            if hovering { HStack(spacing: 8) { trailing }.buttonStyle(.borderless) }
-            else if !tags.isEmpty {
-                let visible = tags.prefix(list ? 5 : 2)
-                VStack(alignment: .trailing, spacing: 3) {
-                    if list { HStack(spacing: 4) { ForEach(visible, id: \.self) { TagChip(tag: $0) } } }
-                    else { ForEach(visible, id: \.self) { TagChip(tag: $0) } }
-                }.frame(maxWidth: list ? 400 : 84, alignment: .trailing)
-            }
+            if list { Spacer(minLength: 0) }
+            if list, !tags.isEmpty { HStack(spacing: 4) { ForEach(tags.prefix(5), id: \.self) { TagChip(tag: $0) } }.frame(maxWidth: 400, alignment: .trailing) }
+            if hovering { HStack(spacing: 2) { trailing }.buttonStyle(IconButton(size: 24)) }
         }
         .padding(.horizontal, 11).padding(.vertical, list ? 5 : 10)
-        .background(alignment: .leading) { if let mark { mark.color.frame(width: 5) } }
-        .background((mark?.color ?? .primary).opacity(hovering ? 0.16 : mark == nil ? 0.06 : 0.1))
-        .clipShape(RoundedRectangle(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.tint, lineWidth: selected || targeted ? 2 : 0))
+        .frame(minHeight: list ? 38 : 58)
+        .background(alignment: .leading) { if let mark { mark.color.frame(width: 4) } }
+        .background((mark?.color ?? .primary).opacity(mark == nil ? (hovering ? 0.085 : 0.045) : (hovering ? 0.17 : 0.1)))
+        .clipShape(RoundedRectangle(cornerRadius: Style.corner))
+        .overlay(RoundedRectangle(cornerRadius: Style.corner).strokeBorder(selected || targeted ? AnyShapeStyle(.tint) : AnyShapeStyle(mark?.color.opacity(0.3) ?? .primary.opacity(hovering ? 0.16 : 0.08)), lineWidth: selected || targeted ? 2 : 1))
+        .animation(Style.feedback, value: hovering)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(([title] + (tags.isEmpty ? [] : [tags.joined(separator: ", ")])).joined(separator: "\n"))
@@ -195,7 +197,7 @@ private struct Breadcrumb: View {
         var body: some View {
             Group {
                 if target == path { Text(title).foregroundStyle(.secondary) }
-                else { Button(title) { path = target }.buttonStyle(.link) }
+                else { Button(title) { path = target }.buttonStyle(LinkButton()) }
             }
             .padding(.horizontal, 4).padding(.vertical, 2)
             .background(targeted ? UIColor.accentColor.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 5))
@@ -287,8 +289,8 @@ private struct GroupNameSheet: View {
             if let error { Text(error).font(.callout).foregroundStyle(.orange) }
             HStack {
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L("Save", "儲存"), action: save).keyboardShortcut(.defaultAction).disabled(name.trimmed.isEmpty)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+                Button(L("Save", "儲存"), action: save).keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(name.trimmed.isEmpty)
             }
         }
         .padding(18).frame(width: 340)
@@ -345,19 +347,23 @@ private struct HostsPage: View {
                     .textFieldStyle(.plain).focused($searching)
                     .onSubmit { connect(q, shown) }
                     .onKeyPress(.escape) { query = ""; return .handled }
-                Button(shown.isEmpty && isCommand(q) ? L("New Host…", "新增主機…") : L("Connect", "連線")) { connect(q, shown) }.disabled(!canConnect(q, shown))
+                Button(shown.isEmpty && isCommand(q) ? L("New Host…", "新增主機…") : L("Connect", "連線")) { connect(q, shown) }.buttonStyle(QuietButton()).disabled(!canConnect(q, shown))
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-            .padding(.horizontal, 16).padding(.top, 12)
+            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: Style.corner))
+            .overlay(RoundedRectangle(cornerRadius: Style.corner).strokeBorder(searching ? AnyShapeStyle(.tint.opacity(0.7)) : AnyShapeStyle(Style.hairline)))
+            .animation(Style.feedback, value: searching)
+            .padding(.horizontal, 18).padding(.top, 14)
             PageBar {
+                Button { state.newHost() } label: { Label(L("New Host", "新增主機"), systemImage: "plus") }.buttonStyle(PrimaryButton())
                 Menu {
                     Button(L("New Group…", "新增群組…")) { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) }
                     Divider()
                     Button(L("Import from Google Cloud…", "從 Google Cloud 匯入…")) { state.showGCloudImport = true }
                     Button(L("Import from AWS…", "從 AWS 匯入…")) { state.showAWSImport = true }
                     Button(L("Reload SSH Config", "重新讀取 SSH config")) { state.reloadSSHConfig() }
-                } label: { Label(L("New Host", "新增主機"), systemImage: "plus") } primaryAction: { state.newHost() }.fixedSize()
+                } label: { Image(systemName: "chevron.down") }.menuStyle(.button).buttonStyle(QuietButton()).menuIndicator(.hidden).fixedSize()
+                    .help(L("Import and more", "匯入與更多")).accessibilityLabel(L("Import and more", "匯入與更多"))
                 Button { state.groupEdit = GroupEdit(scope: .hosts, action: .create(parent: state.hostGroup, items: [])) } label: { Label(L("New Group", "新增群組"), systemImage: "folder.badge.plus") }
                 Button { state.openLocal() } label: { Label(L("Local Terminal", "本機終端"), systemImage: "terminal") }
                 Spacer()
@@ -376,10 +382,9 @@ private struct HostsPage: View {
                     if !shown.isEmpty {
                         CardGrid(title: L("Hosts", "主機")) { ForEach(shown) { card($0, showsGroup: filtering) } }
                     } else if filtering {
-                        Text(isCommand(q) ? L("Press Enter to add this as a host", "按 Enter 新增成主機") : L("No matching hosts", "找不到符合的主機")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        EmptyState(symbol: isCommand(q) ? "plus" : "magnifyingglass", text: isCommand(q) ? L("Press Enter to add this as a host", "按 Enter 新增成主機") : L("No matching hosts", "找不到符合的主機"))
                     } else if groups.isEmpty {
-                        Text(state.hostGroup.isEmpty ? L("Add a host, import from the cloud,\nor paste a connection command above.", "新增主機、從雲端匯入,\n或在上方直接貼上連線指令。") : L("This group is empty.\nDrag hosts onto it, or right-click a host and choose Move to Group.", "這個群組還是空的。\n把主機拖到群組上,或在主機上按右鍵選「移到群組」。"))
-                            .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        EmptyState(symbol: state.hostGroup.isEmpty ? "server.rack" : "folder", text: state.hostGroup.isEmpty ? L("Add a host, import from the cloud,\nor paste a connection command above.", "新增主機、從雲端匯入,\n或在上方直接貼上連線指令。") : L("This group is empty.\nDrag hosts onto it, or right-click a host and choose Move to Group.", "這個群組還是空的。\n把主機拖到群組上,或在主機上按右鍵選「移到群組」。"))
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .topLeading)
@@ -461,7 +466,7 @@ private struct SnippetsPage: View {
         let groups = q.isEmpty ? state.snippetTree.children(of: state.snippetGroup) : []
         VStack(spacing: 0) {
             PageBar {
-                Button { state.editingSnippet = Snippet(group: state.snippetGroup) } label: { Label(L("New Snippet", "新增片段"), systemImage: "plus") }
+                Button { state.editingSnippet = Snippet(group: state.snippetGroup) } label: { Label(L("New Snippet", "新增片段"), systemImage: "plus") }.buttonStyle(PrimaryButton())
                 Button { state.groupEdit = GroupEdit(scope: .snippets, action: .create(parent: state.snippetGroup, items: [])) } label: { Label(L("New Group", "新增群組"), systemImage: "folder.badge.plus") }
                 Spacer()
                 TextField(L("Search snippets", "搜尋片段"), text: $query).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
@@ -477,7 +482,7 @@ private struct SnippetsPage: View {
                     }
                     if !shown.isEmpty { CardGrid(title: "Snippets") { ForEach(shown) { card($0) } } }
                     else if groups.isEmpty || !q.isEmpty {
-                        Text(q.isEmpty ? L("Save commands you use often and send them to the terminal in one click.", "把常用指令存成片段,一鍵送進終端。") : L("No matching snippets", "找不到符合的片段")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40)
+                        EmptyState(symbol: q.isEmpty ? "curlybraces" : "magnifyingglass", text: q.isEmpty ? L("Save commands you use often and send them to the terminal in one click.", "把常用指令存成片段,一鍵送進終端。") : L("No matching snippets", "找不到符合的片段"))
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .topLeading)
@@ -525,15 +530,16 @@ private struct ForwardsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar { Button { state.editingForward = Forward() } label: { Label(L("New Forward", "新增轉發"), systemImage: "plus") }; Spacer() }
+            PageBar { Button { state.editingForward = Forward() } label: { Label(L("New Forward", "新增轉發"), systemImage: "plus") }.buttonStyle(PrimaryButton()); Spacer() }
             ScrollView {
                 if state.forwards.isEmpty {
-                    Text(L("Reach remote services from this Mac, such as a database or an internal website.", "把遠端的服務接到這台電腦,例如資料庫或內部網頁。")).foregroundStyle(.secondary).padding(58)
+                    EmptyState(symbol: "arrow.left.arrow.right", text: L("Reach remote services from this Mac, such as a database or an internal website.", "把遠端的服務接到這台電腦,例如資料庫或內部網頁。"))
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12, alignment: .top)], spacing: 12) {
                         ForEach(state.forwards) { f in
                             ForwardRow(forward: f, session: state.tunnels[f.id]).padding(12)
-                                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 11))
+                                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Style.corner))
+                                .overlay(RoundedRectangle(cornerRadius: Style.corner).strokeBorder(Style.hairline))
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { state.editingForward = f }
                                 .contextMenu {
@@ -557,10 +563,10 @@ private struct ScriptsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar { Button { state.newScript() } label: { Label(L("New Script", "新增腳本"), systemImage: "plus") }; Spacer(); LayoutToggle() }
+            PageBar { Button { state.newScript() } label: { Label(L("New Script", "新增腳本"), systemImage: "plus") }.buttonStyle(PrimaryButton()); Spacer(); LayoutToggle() }
             ScrollView {
                 if state.scripts.isEmpty {
-                    Text(L("Log in, wait for output and send commands with Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript 自動登入、等待輸出再送指令。")).foregroundStyle(.secondary).padding(58)
+                    EmptyState(symbol: "applescript", text: L("Log in, wait for output and send commands with Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript 自動登入、等待輸出再送指令。"))
                 } else {
                     CardGrid(title: "") {
                         ForEach(state.scripts, id: \.self) { name in
@@ -599,7 +605,7 @@ private struct LogsPage: View {
                 Spacer()
             }
             if logs.isEmpty {
-                Text(L("No session logs yet.\nPress ⌘⇧L while connected to start recording.", "還沒有連線紀錄。\n連線後按 ⌘⇧L 開始記錄。")).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(58)
+                EmptyState(symbol: "clock", text: L("No session logs yet.\nPress ⌘⇧L while connected to start recording.", "還沒有連線紀錄。\n連線後按 ⌘⇧L 開始記錄。"))
                 Spacer()
             } else {
                 List(logs) { log in

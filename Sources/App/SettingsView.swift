@@ -1,5 +1,21 @@
 import SwiftUI
 
+extension Text {
+    /// Explanations under a setting: a grouped form would otherwise align them to the right.
+    func settingsNote() -> some View {
+        font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading).lineSpacing(2).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// How text looks in the terminal, in the colors of the current theme.
+private struct TerminalSample: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Style.corner)
+        content.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(UIColor(nsColor: Theme.background), in: shape).overlay(shape.strokeBorder(Style.hairline))
+    }
+}
+
 struct SettingsView: View {
     var body: some View {
         TabView {
@@ -27,13 +43,13 @@ private struct GeneralSettings: View {
                 .onChange(of: language) { Language.chosen = language }
             } footer: {
                 if language != initial {
-                    Text(L("Takes effect the next time you open Bolt.", "下次開啟 Bolt 時生效。")).foregroundStyle(.secondary)
+                    Text(L("Takes effect the next time you open Bolt.", "下次開啟 Bolt 時生效。")).settingsNote().padding(.horizontal, 10)
                 }
             }
             Section {
                 Toggle(L("Reconnect terminals automatically", "終端斷線後自動重連"), isOn: $reconnects)
             } footer: {
-                Text(L("For SSH, gcloud and AWS SSM. The new connection starts a new shell; programs that ran in the old one are not continued. Hosts can differ in their own settings.", "適用於 SSH、gcloud 和 AWS SSM。重連後是新的 shell,原本執行中的程式不會接續。每台主機可以另外設定。")).foregroundStyle(.secondary)
+                Text(L("For SSH, gcloud and AWS SSM. The new connection starts a new shell; programs that ran in the old one are not continued. Hosts can differ in their own settings.", "適用於 SSH、gcloud 和 AWS SSM。重連後是新的 shell,原本執行中的程式不會接續。每台主機可以另外設定。")).settingsNote().padding(.horizontal, 10)
             }
             UpdateSettings()
             Section(L("Licenses", "授權")) {
@@ -44,7 +60,7 @@ private struct GeneralSettings: View {
     }
 
     private func license(_ name: String) -> some View {
-        Button("MIT License") { Bundle.main.url(forResource: name, withExtension: "txt").map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(.link)
+        Button("MIT License") { Bundle.main.url(forResource: name, withExtension: "txt").map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(LinkButton())
     }
 }
 
@@ -61,8 +77,7 @@ private struct AppearanceSettings: View {
                         .buttonStyle(.plain).accessibilityLabel(theme.name).accessibilityAddTraits(theme.id == state.themeID ? .isSelected : [])
                 }
             }
-            Divider().padding(.vertical, 4)
-            Text(L("Font", "字型")).font(.headline)
+            Text(L("Font", "字型")).font(.headline).padding(.top, 10)
             HStack {
                 Picker(L("Font", "字型"), selection: Binding(get: { state.fontName }, set: { state.setFont(name: $0) })) {
                     Text(L("System Monospaced", "系統等寬字型")).tag("")
@@ -77,10 +92,8 @@ private struct AppearanceSettings: View {
                 Spacer()
             }
             Text("user@server:~$ 0O 1lI {} => != 中文測試").font(Font(Theme.font(name: state.fontName, size: state.fontSize) as CTFont)) // not translated
-                .lineLimit(1).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(UIColor(nsColor: Theme.color(Theme.current.foreground)))
-                .background(UIColor(nsColor: Theme.background), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.15)))
+                .lineLimit(1)
+                .foregroundStyle(UIColor(nsColor: Theme.color(Theme.current.foreground))).modifier(TerminalSample())
             Spacer(minLength: 0)
         }
         .padding(20)
@@ -90,6 +103,7 @@ private struct AppearanceSettings: View {
 
 private struct ThemeCard: View {
     let theme: TerminalTheme, isSelected: Bool
+    @State private var hovering = false
 
     private func c(_ v: UInt32) -> UIColor { UIColor(nsColor: Theme.color(v)) }
 
@@ -101,10 +115,12 @@ private struct ThemeCard: View {
                 HStack(spacing: 3) { ForEach(1..<7) { RoundedRectangle(cornerRadius: 2).fill(c(theme.ansi[$0])).frame(width: 13, height: 7) } }
             }
             .font(.caption.monospaced()).padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(c(theme.background), in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.2)), lineWidth: isSelected ? 3 : 1))
-            Text(theme.name).font(.caption).fontWeight(isSelected ? .semibold : .regular)
-        }.contentShape(Rectangle())
+            .background(c(theme.background), in: RoundedRectangle(cornerRadius: Style.smallCorner))
+            .overlay(RoundedRectangle(cornerRadius: Style.smallCorner).strokeBorder(.primary.opacity(hovering ? 0.35 : 0.15)))
+            .padding(3)
+            .overlay(RoundedRectangle(cornerRadius: Style.smallCorner + 3).strokeBorder(Style.accent, lineWidth: 2).opacity(isSelected ? 1 : 0))
+            Text(theme.name).font(.caption).fontWeight(isSelected ? .semibold : .regular).foregroundStyle(isSelected ? .primary : .secondary)
+        }.contentShape(Rectangle()).onHover { hovering = $0 }.animation(Style.feedback, value: hovering)
     }
 }
 
@@ -114,27 +130,27 @@ private struct HighlightSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(L("Highlight keywords in the terminal (⌘⇧H)", "在終端標色關鍵字(⌘⇧H)"), isOn: $state.highlighting)
+            Toggle(L("Highlight keywords in the terminal (⌘⇧H)", "在終端標色關鍵字(⌘⇧H)"), isOn: $state.highlighting).toggleStyle(.switch).controlSize(.small)
             Text(L("Only changes how text looks, not what is copied, logged or read by scripts. Text already colored by a program is left alone. Rules higher in the list win.", "只改變顯示的顏色,不影響複製、紀錄和腳本。程式自己上色的文字維持原樣。排在上面的優先。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .settingsNote()
             List {
-                ForEach($state.highlightRules) { $rule in row($rule) }
+                ForEach($state.highlightRules) { $rule in row($rule).padding(.vertical, 2).listRowSeparator(.hidden) }
                     .onMove { state.highlightRules.move(fromOffsets: $0, toOffset: $1) }
             }
-            .disabled(!state.highlighting)
+            .scrollContentBackground(.hidden).background(Style.panel, in: RoundedRectangle(cornerRadius: Style.corner))
+            .overlay(RoundedRectangle(cornerRadius: Style.corner).strokeBorder(Style.hairline))
+            .disabled(!state.highlighting).opacity(state.highlighting ? 1 : 0.5)
             HStack {
-                Button { state.highlightRules.append(HighlightRule()) } label: { Label(L("Add", "新增"), systemImage: "plus") }
+                Button { state.highlightRules.append(HighlightRule()) } label: { Label(L("Add", "新增"), systemImage: "plus") }.buttonStyle(QuietButton())
                 Spacer()
-                Button(L("Restore Defaults…", "恢復預設…")) { confirmReset = true }.disabled(state.highlightRules == HighlightRule.defaults)
+                Button(L("Restore Defaults…", "恢復預設…")) { confirmReset = true }.buttonStyle(QuietButton()).disabled(state.highlightRules == HighlightRule.defaults)
             }
             .confirmationDialog(L("Restore the default highlighting rules?", "恢復成預設的標色規則?"), isPresented: $confirmReset) {
                 Button(L("Restore Defaults", "恢復預設"), role: .destructive) { state.highlightRules = HighlightRule.defaults }
             } message: { Text(L("Rules you added or changed will be lost.", "你新增或修改的規則會消失。")) }
-            Divider()
+            Text(L("Try It", "試試看")).font(.headline).padding(.top, 6)
             TextField(L("Try It", "試試看"), text: $sample).textFieldStyle(.roundedBorder)
-            Text(colored).font(.body.monospaced()).lineLimit(2).padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(UIColor(nsColor: Theme.background), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.15)))
+            Text(colored).font(.body.monospaced()).lineLimit(2).modifier(TerminalSample())
         }.padding(20)
     }
 
@@ -155,7 +171,7 @@ private struct HighlightSettings: View {
             if let problem { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(problem).accessibilityLabel(problem) }
             Toggle(L("Regex", "正規"), isOn: rule.isRegex).toggleStyle(.checkbox).font(.caption).help(L("Treat as a regular expression, case sensitive", "當成正規表示式,區分大小寫"))
             Button { state.highlightRules.removeAll { $0.id == r.id } } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).help(L("Delete", "刪除")).accessibilityLabel(L("Delete", "刪除"))
+                .buttonStyle(IconButton(size: 24)).help(L("Delete", "刪除")).accessibilityLabel(L("Delete", "刪除"))
         }
     }
 

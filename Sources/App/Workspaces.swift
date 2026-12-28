@@ -78,8 +78,8 @@ struct WorkspaceNameSheet: View {
     private func buttons(_ title: String, disabled: Bool, _ n: String) -> some View {
         HStack {
             Spacer()
-            Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(title) { state.finish(edit, name: n); dismiss() }.keyboardShortcut(.defaultAction).disabled(disabled)
+            Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+            Button(title) { state.finish(edit, name: n); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(disabled)
         }
     }
 }
@@ -92,13 +92,13 @@ struct WorkspacesPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageBar {
-                Button { state.workspaceEdit = WorkspaceEdit(action: .save) } label: { Label(L("Save Open Tabs", "儲存目前的分頁"), systemImage: "plus") }.disabled(state.tabs.isEmpty)
+                Button { state.workspaceEdit = WorkspaceEdit(action: .save) } label: { Label(L("Save Open Tabs", "儲存目前的分頁"), systemImage: "plus") }.buttonStyle(PrimaryButton()).disabled(state.tabs.isEmpty)
                 Spacer()
                 LayoutToggle()
             }
             ScrollView {
                 if state.workspaces.isEmpty {
-                    Text(L("Open the hosts you use together, arrange them with splits,\nthen save them here to open them all at once.", "把常一起用的主機開好、分割好,\n存成工作區,下次一次全部打開。")).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(58)
+                    EmptyState(symbol: "rectangle.split.2x2", text: L("Open the hosts you use together, arrange them with splits,\nthen save them here to open them all at once.", "把常一起用的主機開好、分割好,\n存成工作區,下次一次全部打開。"))
                 } else {
                     CardGrid(title: "") { ForEach(state.workspaces) { card($0) } }.padding(18)
                 }

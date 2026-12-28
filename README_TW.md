@@ -23,7 +23,7 @@
 - **多台主機**:工作區、同步輸入,以及用顏色區分正式與測試環境
 - **自動化**:指令片段,以及能等待輸出再回應的 Python、Shell、JavaScript 腳本
 - **Keychain**:多台主機共用身分、記住金鑰密語,存在 macOS 鑰匙圈,不會同步
-- **輕巧、只在本機**:不到 5 MB 的 Swift App,沒有 Electron、帳號、同步或遙測
+- **輕巧、只在本機**:約 5 MB 的 Swift App,沒有 Electron、帳號、同步或遙測
 
 ## 快速開始
 
@@ -63,7 +63,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 指定版本,或安裝到其他資料夾:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.7.0
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.7.1
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 ```
 

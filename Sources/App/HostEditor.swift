@@ -14,6 +14,14 @@ struct HostEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                IconTile(symbol: host.kind.symbol, color: host.kind.color, size: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.hosts.contains { $0.id == host.id } ? L("Edit Host", "編輯主機") : L("New Host", "新增主機")).font(.headline)
+                    Text(host.name.isEmpty && host.address.isEmpty ? host.kind.label : host.kind.label + " · " + host.displayName).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+            }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
             Form {
                 Section {
                     Picker(L("Connection", "連線方式"), selection: $host.kind) {
@@ -86,12 +94,12 @@ struct HostEditor: View {
             HStack {
                 ConnectionTestButton(test: test, host: host, probe: probe)
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Button(L("Save", "儲存")) { save(); dismiss() }
-                    .keyboardShortcut(.defaultAction).disabled(!isValid)
+                    .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(!isValid)
             }.padding(14)
         }
-        .frame(width: 560, height: 640)
+        .frame(width: 560, height: 680)
         .onAppear { tagText = host.tags.joined(separator: ", ") }
         .onDisappear { test.cancel() }
         // A result only holds for the settings it was made with.

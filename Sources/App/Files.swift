@@ -364,12 +364,14 @@ struct FilesPanel: View {
                     FileList(browser: browser).id(ObjectIdentifier(browser))
                 } else {
                     VStack(spacing: 14) {
-                        Text(L("Browse the files on “\(host.shortName)”.\nThis opens a separate SFTP connection.", "瀏覽「\(host.shortName)」的檔案,\n會另外開一條 SFTP 連線。")).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button(L("Connect", "連線")) { state.openFiles() }.buttonStyle(.borderedProminent)
+                        Image(systemName: "folder").font(.system(size: 24)).foregroundStyle(Style.accent)
+                            .frame(width: 60, height: 60).background(Style.accent.opacity(0.1), in: Circle()).accessibilityHidden(true)
+                        Text(L("Browse the files on “\(host.shortName)”.\nThis opens a separate SFTP connection.", "瀏覽「\(host.shortName)」的檔案,\n會另外開一條 SFTP 連線。")).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(3)
+                        Button(L("Connect", "連線")) { state.openFiles() }.buttonStyle(PrimaryButton())
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else { PanelEmpty(text: L("File transfer only works over\nSSH and gcloud connections.", "檔案傳輸只支援\nSSH 和 gcloud 連線。") + (host.kind == .aws ? L("\n\nFor AWS hosts, use SSH over SSM\nas described in the README.", "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。") : "") + "") }
-        } else { PanelEmpty(text: L("Open an SSH or\ngcloud connection first.", "先開啟一個 SSH 或\ngcloud 連線。")) }
+            } else { PanelEmpty(symbol: "folder", text: L("File transfer only works over\nSSH and gcloud connections.", "檔案傳輸只支援\nSSH 和 gcloud 連線。") + (host.kind == .aws ? L("\n\nFor AWS hosts, use SSH over SSM\nas described in the README.", "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。") : "") + "") }
+        } else { PanelEmpty(symbol: "folder", text: L("Open an SSH or\ngcloud connection first.", "先開啟一個 SSH 或\ngcloud 連線。")) }
     }
 }
 
@@ -401,42 +403,42 @@ private struct FileList: View {
             VStack(spacing: 12) {
                 ProgressView()
                 Text(notice ?? L("Connecting to “\(browser.host.shortName)”…", "正在連線到「\(browser.host.shortName)」…")).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button(L("Cancel", "取消")) { state.closeFiles(browser) }
+                Button(L("Cancel", "取消")) { state.closeFiles(browser) }.buttonStyle(QuietButton())
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ended(let reason):
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
-                HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }; Button(L("Reconnect", "重新連線")) { browser.connect() } }
-                Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(.link)
+                HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }.buttonStyle(QuietButton()); Button(L("Reconnect", "重新連線")) { browser.connect() }.buttonStyle(PrimaryButton()) }
+                Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(LinkButton())
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             transfers
         case .ready:
             header
-            Divider()
             list
             transfers
-            Divider()
             footer
         }
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             icon("chevron.up", L("Parent Folder", "上一層")) { browser.go(browser.path.parent) }.disabled(browser.path.isRoot)
             icon("house", L("Login Folder", "登入時的資料夾")) { browser.go(typed: "~") }
-            TextField(L("Path", "路徑"), text: $typedPath).textFieldStyle(.roundedBorder).font(.callout)
+            TextField(L("Path", "路徑"), text: $typedPath).textFieldStyle(.plain).font(.callout).padding(.horizontal, 8).frame(height: 26)
                 .foregroundStyle(editingPath ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear)).focused($editingPath)
                 .overlay {
                     // A text field cannot keep the end of a long path in view.
                     if !editingPath {
-                        Text(typedPath).font(.callout).lineLimit(1).truncationMode(.head).padding(.horizontal, 7)
+                        Text(typedPath).font(.callout).lineLimit(1).truncationMode(.head).padding(.horizontal, 8)
                             .frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                .help(browser.path.display)
+                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Style.smallCorner))
+                .overlay(RoundedRectangle(cornerRadius: Style.smallCorner).strokeBorder(editingPath ? Style.accent.opacity(0.7) : Style.hairline))
+                .padding(.horizontal, 4).help(browser.path.display)
                 .onSubmit { editingPath = false; browser.go(typed: typedPath) }
-            if browser.isLoading { ProgressView().controlSize(.small) } else { icon("arrow.clockwise", L("Refresh", "重新整理")) { browser.refresh() } }
+            if browser.isLoading { ProgressView().controlSize(.small).frame(width: 26, height: 26) } else { icon("arrow.clockwise", L("Refresh", "重新整理")) { browser.refresh() } }
             Menu {
                 Toggle(L("Show Hidden Files", "顯示隱藏檔"), isOn: $showHidden)
                 Divider()
@@ -445,15 +447,15 @@ private struct FileList: View {
                 Button(L("Transfer with SCP…", "用 SCP 傳輸…")) { showsSCP = true }
                 Divider()
                 Button(L("Disconnect SFTP", "中斷 SFTP 連線")) { state.closeFiles(browser) }
-            } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("More", "更多"))
+            } label: { Image(systemName: "ellipsis") }.menuStyle(.button).buttonStyle(IconButton(size: 26)).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("More", "更多"))
         }
-        .padding(8)
+        .padding(.horizontal, 10).padding(.bottom, 8)
         .onAppear { typedPath = browser.path.display }
         .onChange(of: browser.path) { typedPath = browser.path.display; selection = [] }
     }
 
     private func icon(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }.buttonStyle(.borderless).help(label).accessibilityLabel(label)
+        Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButton(size: 26)).help(label).accessibilityLabel(label)
     }
 
     private var list: some View {
@@ -468,8 +470,9 @@ private struct FileList: View {
                     }
                     Text(detail(e)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-            }.help(e.name)
+            }.padding(.vertical, 2).help(e.name).listRowSeparator(.hidden)
         }
+        .listStyle(.inset)
         .contextMenu(forSelectionType: RemotePath.self) { paths in
             let items = visible.filter { paths.contains($0.path) }
             if items.count == 1, items[0].attributes.isDirectory { Button(L("Open", "打開")) { browser.go(items[0].path) } }
@@ -538,11 +541,10 @@ private struct FileList: View {
 
     private var footer: some View {
         HStack {
-            Button(action: chooseUpload) { Label(L("Upload…", "上傳…"), systemImage: "square.and.arrow.up") }
-            Spacer()
-            Button { download(selected) } label: { Label(L("Download", "下載"), systemImage: "square.and.arrow.down") }
+            Button(action: chooseUpload) { Label(L("Upload…", "上傳…"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
+            Button { download(selected) } label: { Label(L("Download", "下載"), systemImage: "square.and.arrow.down").frame(maxWidth: .infinity) }
                 .disabled(selected.isEmpty).help(L("Download the selected items to Downloads", "下載選取的項目到「下載項目」"))
-        }.buttonStyle(.borderless).padding(10)
+        }.buttonStyle(QuietButton()).padding(10)
     }
 
     private func download(_ items: [RemoteEntry]) {
@@ -571,9 +573,9 @@ private struct EditRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Image(systemName: "pencil").foregroundStyle(.secondary)
-                Button(edit.path.name) { browser.show(edit) }.buttonStyle(.link).lineLimit(1).truncationMode(.middle).help(L("Show in the editor", "在編輯器顯示"))
+                Button(edit.path.name) { browser.show(edit) }.buttonStyle(LinkButton()).lineLimit(1).truncationMode(.middle).help(L("Show in the editor", "在編輯器顯示"))
                 Spacer(minLength: 4)
-                Button { browser.stopEditing(edit) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help(L("Stop Editing", "停止編輯")).accessibilityLabel(L("Stop Editing", "停止編輯"))
+                Button { browser.stopEditing(edit) } label: { Image(systemName: "xmark") }.buttonStyle(IconButton(size: 22)).help(L("Stop Editing", "停止編輯")).accessibilityLabel(L("Stop Editing", "停止編輯"))
             }
             switch edit.status {
             case .opened: Text(L("Editing. Each save is uploaded.", "編輯中,存檔後會自動上傳")).foregroundStyle(.secondary)
@@ -607,9 +609,9 @@ private struct TransferRow: View {
                 Spacer(minLength: 4)
                 if !transfer.created.isEmpty {
                     Button { NSWorkspace.shared.activateFileViewerSelecting(transfer.created) } label: { Image(systemName: "folder") }
-                        .buttonStyle(.borderless).help(L("Show in Finder", "在 Finder 顯示")).accessibilityLabel(L("Show in Finder", "在 Finder 顯示"))
+                        .buttonStyle(IconButton(size: 22)).help(L("Show in Finder", "在 Finder 顯示")).accessibilityLabel(L("Show in Finder", "在 Finder 顯示"))
                 }
-                Button { clear(transfer) } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                Button { clear(transfer) } label: { Image(systemName: "xmark") }.buttonStyle(IconButton(size: 22))
                     .help(transfer.state == .running ? L("Cancel", "取消") : L("Clear", "清除")).accessibilityLabel(transfer.state == .running ? L("Cancel", "取消") : L("Clear", "清除"))
             }
             switch transfer.state {

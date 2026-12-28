@@ -19,9 +19,7 @@ struct ToolsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $state.toolsTab) { ForEach(ToolsTab.allCases) { Text($0.label).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().padding(10)
-            Divider()
+            Segments(values: ToolsTab.allCases, label: \.label, selection: $state.toolsTab).padding(10)
             switch state.toolsTab {
             case .snippets: SnippetList()
             case .scripts: ScriptList()
@@ -33,18 +31,16 @@ struct ToolsPanel: View {
 }
 
 struct PanelEmpty: View {
-    let text: String
+    let symbol: String, text: String
     var body: some View {
-        Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyState(symbol: symbol, text: text).frame(maxHeight: .infinity)
     }
 }
 
 struct PanelFooter: View {
     let title: String, action: () -> Void
     var body: some View {
-        Divider()
-        HStack { Button(action: action) { Label(title, systemImage: "plus") }.buttonStyle(.borderless); Spacer() }.padding(10)
+        Button(action: action) { Label(title, systemImage: "plus").frame(maxWidth: .infinity) }.buttonStyle(QuietButton()).padding(10)
     }
 }
 
@@ -56,17 +52,18 @@ private struct SnippetList: View {
 
     var body: some View {
         if state.snippets.isEmpty {
-            PanelEmpty(text: L("Save commands you use often\nand send them to the terminal in one click.", "把常用指令存成片段,\n一鍵送進目前的終端。"))
+            PanelEmpty(symbol: "curlybraces", text: L("Save commands you use often\nand send them to the terminal in one click.", "把常用指令存成片段,\n一鍵送進目前的終端。"))
         } else {
             List {
               ForEach([""] + state.snippetTree.paths, id: \.self) { group in
                 let items = state.snippets.filter { $0.group == group }
                 if !items.isEmpty {
                   if group.isEmpty { ForEach(items, content: row) }
-                  else { Section(group.replacingOccurrences(of: "/", with: " › ")) { ForEach(items, content: row) } }
+                  else { Section { ForEach(items, content: row) } header: { Text(group.replacingOccurrences(of: "/", with: " › ")).padding(.leading, 10) } }
                 }
               }
             }
+            .listStyle(.plain)
             .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button(L("Delete", "刪除"), role: .destructive) { if let s = deleting { state.delete(s) } }
             }
@@ -75,7 +72,7 @@ private struct SnippetList: View {
     }
 
     private func row(_ snippet: Snippet) -> some View {
-                SnippetRow(snippet: snippet).contextMenu {
+                SnippetRow(snippet: snippet).panelRow().contextMenu {
                     Button(L("Run", "執行")) { state.send(snippet, run: true) }
                     Button(L("Insert Without Running", "只插入,不執行")) { state.send(snippet, run: false) }
                     Button(L("Run in All Panes of This Tab", "在這個分頁的所有窗格執行")) { state.send(snippet, run: true, allPanes: true) }
@@ -91,22 +88,21 @@ private struct SnippetRow: View {
     let snippet: Snippet
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(snippet.displayName).lineLimit(1)
                 if !snippet.name.trimmed.isEmpty {
                     Text(snippet.command).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 6)
             Button { state.send(snippet, run: false) } label: { Image(systemName: "text.insert") }
                 .help(L("Insert into the terminal without running", "插入到終端,不執行")).accessibilityLabel(L("Insert", "插入"))
             Button { state.send(snippet, run: true) } label: { Image(systemName: "play.fill") }
                 .help(L("Run in the current terminal", "在目前的終端執行")).accessibilityLabel(L("Run", "執行"))
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(IconButton(size: 26))
         .disabled(state.currentSession == nil)
-        .padding(.vertical, 3)
     }
 }
 
@@ -129,9 +125,9 @@ struct SnippetEditor: View {
             Divider()
             HStack {
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Button(L("Save", "儲存")) { state.upsert(snippet); dismiss() }
-                    .keyboardShortcut(.defaultAction).disabled(snippet.command.trimmed.isEmpty)
+                    .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(snippet.command.trimmed.isEmpty)
             }.padding(14)
         }
         .frame(width: 480, height: 420)
@@ -146,14 +142,15 @@ private struct ForwardList: View {
 
     var body: some View {
         if state.forwards.isEmpty {
-            PanelEmpty(text: L("Reach remote services from this Mac,\nsuch as a database or an internal website.", "把遠端的服務接到這台電腦,\n例如資料庫或內部網頁。"))
+            PanelEmpty(symbol: "arrow.left.arrow.right", text: L("Reach remote services from this Mac,\nsuch as a database or an internal website.", "把遠端的服務接到這台電腦,\n例如資料庫或內部網頁。"))
         } else {
             List(state.forwards) { f in
-                ForwardRow(forward: f, session: state.tunnels[f.id]).contextMenu {
+                ForwardRow(forward: f, session: state.tunnels[f.id]).panelRow().contextMenu {
                     Button(L("Edit…", "編輯…")) { state.editingForward = f }
                     Button(L("Delete…", "刪除…"), role: .destructive) { deleting = f }
                 }
             }
+            .listStyle(.plain)
             .confirmationDialog(L("Delete “\(deleting?.displayName ?? "")”?", "刪除「\(deleting?.displayName ?? "")」?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button(L("Delete", "刪除"), role: .destructive) { if let f = deleting { state.delete(f) } }
             } message: { Text(L("If it is running, it will be stopped.", "如果正在轉發,會一併停止。")) }
@@ -169,7 +166,7 @@ struct ForwardRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(forward.displayName).lineLimit(1)
                 if !forward.name.trimmed.isEmpty {
                     Text(forward.summary).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
@@ -180,7 +177,6 @@ struct ForwardRow: View {
             Spacer(minLength: 0)
             ForwardToggle(forward: forward, session: session)
         }
-        .padding(.vertical, 3)
     }
 }
 
@@ -192,7 +188,7 @@ private struct ForwardStatus: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text).lineLimit(3)
-            Button(L("Show Terminal", "顯示終端"), action: show).buttonStyle(.link)
+            Button(L("Show Terminal", "顯示終端"), action: show).buttonStyle(LinkButton())
         }.font(.caption)
     }
 
@@ -215,7 +211,7 @@ private struct ForwardToggle: View {
 
     private var start: some View {
         Button { state.start(forward) } label: { Image(systemName: "play.fill") }
-            .buttonStyle(.borderless).help(L("Start Forwarding", "開始轉發")).accessibilityLabel(L("Start Forwarding", "開始轉發"))
+            .buttonStyle(IconButton(size: 26)).help(L("Start Forwarding", "開始轉發")).accessibilityLabel(L("Start Forwarding", "開始轉發"))
     }
 
     private struct Live: View {
@@ -225,10 +221,10 @@ private struct ForwardToggle: View {
         var body: some View {
             if session.isLive {
                 Button { state.stop(forward) } label: { Image(systemName: "stop.fill") }
-                    .buttonStyle(.borderless).help(L("Stop Forwarding", "停止轉發")).accessibilityLabel(L("Stop Forwarding", "停止轉發"))
+                    .buttonStyle(IconButton(size: 26)).help(L("Stop Forwarding", "停止轉發")).accessibilityLabel(L("Stop Forwarding", "停止轉發"))
             } else {
                 Button { state.start(forward) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help(L("Restart", "重新開始")).accessibilityLabel(L("Restart", "重新開始"))
+                    .buttonStyle(IconButton(size: 26)).help(L("Restart", "重新開始")).accessibilityLabel(L("Restart", "重新開始"))
             }
         }
     }
@@ -246,7 +242,7 @@ struct TunnelTerminal: View {
             HStack {
                 Text(session.title).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
-                Button(L("Done", "完成")) { dismiss() }.help("⌘W")
+                Button(L("Done", "完成")) { dismiss() }.buttonStyle(QuietButton()).help("⌘W")
             }.padding(12)
         }
         .frame(width: 680, height: 380)
@@ -297,10 +293,10 @@ struct ForwardEditor: View {
             HStack {
                 if case .failure(let e) = resolved { Text(e.localizedDescription).font(.callout).foregroundStyle(.secondary) }
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L("Save", "儲存")) { state.upsert(forward); dismiss() }.disabled(!isValid)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+                Button(L("Save", "儲存")) { state.upsert(forward); dismiss() }.buttonStyle(QuietButton()).disabled(!isValid)
                 Button(L("Save and Start", "儲存並開始")) { state.upsert(forward); state.start(forward); dismiss() }
-                    .keyboardShortcut(.defaultAction).disabled(!isValid)
+                    .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(!isValid)
             }.padding(14)
         }
         .frame(width: 520, height: 620)

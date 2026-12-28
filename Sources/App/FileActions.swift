@@ -296,8 +296,8 @@ struct PermissionsSheet: View {
             if items.contains(where: { $0.attributes.isDirectory }) { Text(L("Files inside folders are not changed.", "不會更改資料夾裡面的檔案。")).font(.callout).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(L("Apply", "套用")) { browser.setPermissions(items, mode); dismiss() }.keyboardShortcut(.defaultAction).disabled(Self.parse(text) != mode)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
+                Button(L("Apply", "套用")) { browser.setPermissions(items, mode); dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(Self.parse(text) != mode)
             }
         }
         .padding(18).frame(width: 330)
@@ -331,7 +331,7 @@ struct SCPSheet: View {
             Text(L("Uploading replaces files with the same name without asking. Downloading never replaces files on this Mac.", "上傳會直接取代遠端的同名檔案,不會再詢問。下載不會取代這台 Mac 上的檔案。"))
                 .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Spacer()
                 Button(L("Upload Into This Folder…", "上傳到這個資料夾…")) {
                     let p = NSOpenPanel()
@@ -372,7 +372,7 @@ struct CopySheet: View {
             }.frame(height: 260)
             HStack {
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 CopyButton(request: request, destination: target.flatMap { state.browsers[$0] }) { dismiss() }
             }
         }.padding(18).frame(width: 460)
@@ -397,7 +397,7 @@ struct CopySheet: View {
             let done: () -> Void
             var body: some View {
                 Button(L("Copy Here", "複製到這裡")) { request.browser.copy(request.items, to: destination, then: done) }
-                    .keyboardShortcut(.defaultAction).disabled(destination.state != .ready || destination.isLoading)
+                    .keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton()).disabled(destination.state != .ready || destination.isLoading)
             }
         }
     }
@@ -424,7 +424,7 @@ private struct FolderPicker: View {
                     Spacer()
                     if browser.isLoading { ProgressView().controlSize(.small) }
                     Button { browser.newFolder() } label: { Image(systemName: "folder.badge.plus") }.help(L("New Folder", "新增資料夾")).accessibilityLabel(L("New Folder", "新增資料夾"))
-                }.buttonStyle(.borderless)
+                }.buttonStyle(IconButton(size: 26))
                 List(browser.entries.filter(\.attributes.isDirectory)) { e in
                     Label(e.name, systemImage: "folder").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         .onTapGesture(count: 2) { browser.go(e.path) }

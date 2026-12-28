@@ -15,17 +15,19 @@ struct ScriptList: View {
 
     var body: some View {
         if state.scripts.isEmpty {
-            PanelEmpty(text: L("Log in, wait for output\nand send commands\nwith Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript\n自動登入、等待輸出再送指令。"))
+            PanelEmpty(symbol: "applescript", text: L("Log in, wait for output\nand send commands\nwith Python, Shell or JavaScript.", "用 Python、Shell 或 JavaScript\n自動登入、等待輸出再送指令。"))
         } else {
             List(state.scripts, id: \.self) { name in
-                HStack {
-                    Text(name).lineLimit(1)
+                HStack(spacing: 9) {
+                    Text((name as NSString).pathExtension.uppercased()).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26).background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                    Text(name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                     Button { state.runScript(name) } label: { Image(systemName: "play.fill") }
-                        .buttonStyle(.borderless).disabled(state.currentSession == nil)
+                        .buttonStyle(IconButton(size: 26)).disabled(state.currentSession == nil)
                         .help(L("Run in the current terminal", "在目前的終端執行")).accessibilityLabel(L("Run \(name)", "執行 \(name)"))
                 }
-                .padding(.vertical, 3)
+                .panelRow()
                 .contextMenu {
                     Button(L("Edit…", "編輯…")) { state.editScript(name) }
                     Button(L("Open in Default App", "用預設程式開啟")) { state.openScriptFile(name) }
@@ -33,6 +35,7 @@ struct ScriptList: View {
                     Button(L("Move to Trash…", "丟到垃圾桶…"), role: .destructive) { deleting = name }
                 }
             }
+            .listStyle(.plain)
             .confirmationDialog(L("Move “\(deleting ?? "")” to the Trash?", "把「\(deleting ?? "")」丟到垃圾桶?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button(L("Move to Trash", "丟到垃圾桶"), role: .destructive) { if let d = deleting { state.trashScript(d) } }
             } message: { Text(L("Hosts set to run this script at login will show an error.", "設定為登入時執行這個腳本的主機會顯示錯誤。")) }
@@ -69,10 +72,10 @@ struct ScriptEditor: View {
             HStack {
                 if let error { Text(error).foregroundStyle(.orange).font(.callout) }
                 Spacer()
-                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(QuietButton())
                 Button(L("Save", "儲存")) {
                     do { try state.save(script); dismiss() } catch { self.error = error.localizedDescription }
-                }.keyboardShortcut("s").disabled(script.name.trimmed.isEmpty)
+                }.keyboardShortcut("s").buttonStyle(PrimaryButton()).disabled(script.name.trimmed.isEmpty)
             }
         }
         .padding(16).frame(width: 640, height: 580)
@@ -133,8 +136,8 @@ struct ScriptBar: View {
                         Text(L("Script “\(name)” finished", "腳本「\(name)」完成") + lastLine).lineLimit(2)
                     }
                     Spacer(minLength: 4)
-                    if session.scriptLog.count > 1 { Button(expanded ? L("Collapse", "收合") : L("Output", "輸出")) { expanded.toggle() } }
-                    if session.scriptRunning { Button(L("Stop", "停止")) { session.stopScript() } } else { Button(L("Close", "關閉")) { session.dismissScript() } }
+                    if session.scriptLog.count > 1 { Button(expanded ? L("Collapse", "收合") : L("Output", "輸出")) { expanded.toggle() }.buttonStyle(QuietButton()) }
+                    if session.scriptRunning { Button(L("Stop", "停止")) { session.stopScript() }.buttonStyle(QuietButton()) } else { Button(L("Close", "關閉")) { session.dismissScript() }.buttonStyle(QuietButton()) }
                 }
                 if expanded, session.scriptLog.count > 1 {
                     ScrollView {

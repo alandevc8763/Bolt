@@ -23,7 +23,7 @@
 - **Many hosts at once**: workspaces, typing in all panes, and colors to tell production from test
 - **Automation**: Snippets, and Python, shell or JavaScript scripts that wait for output and reply
 - **Keychain**: Shared identities and key passphrases, kept in the macOS keychain and never synced
-- **Light and local**: A Swift app of under 5 MB, without Electron, accounts, sync or telemetry
+- **Light and local**: A Swift app of about 5 MB, without Electron, accounts, sync or telemetry
 
 ## Quick Start
 
@@ -63,7 +63,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 A specific version, another folder, or messages in Traditional Chinese:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.7.0
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.7.1
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant
 ```
