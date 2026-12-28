@@ -74,6 +74,32 @@ curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh |
 
 </details>
 
+## 畫面
+
+**Tab 指令選單**:按 Tab 列出子指令,或主機上的 Pod 和容器,用 ↑↓ 選擇。右下角會顯示是哪台主機、哪個 context 回答的。
+
+<p align="center">
+  <img src="docs/img/tab-zh-Hant.png" alt="Tab 選單列出主機上的 Pod" width="1000" />
+</p>
+
+**雙欄檔案**(⌥⌘E):兩欄各自選你的 Mac 或任一台 SSH、gcloud 主機,把檔案拖過去就能傳。
+
+<p align="center">
+  <img src="docs/img/files-zh-Hant.png" alt="並排的 Mac 與遠端主機檔案" width="1000" />
+</p>
+
+**自訂配色**:自己調整顏色,或匯入 iTerm2 配色檔,編輯時有即時預覽。
+
+<p align="center">
+  <img src="docs/img/themes-zh-Hant.png" alt="佈景清單與佈景編輯器" width="1000" />
+</p>
+
+**標色與 Snippets**:錯誤、警告和 IP 位址會自動標色,常用指令放在側面板。
+
+<p align="center">
+  <img src="docs/img/terminal-zh-Hant.png" alt="關鍵字標色的終端與 Snippets 面板" width="1000" />
+</p>
+
 ## 語言
 
 支援英文與繁體中文。Bolt 會跟隨 Mac 的系統語言,其他語言一律顯示英文;也可以到「設定」(⌘,)的「一般」自行選擇。安裝腳本預設顯示英文,加上 `--lang zh-Hant` 會改成中文。
@@ -86,10 +112,6 @@ curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh |
 - 片段、自訂指令和腳本是明文,請不要把密碼寫進去
 
 細節、已知限制和回報方式見 [SECURITY.md](SECURITY.md)(英文)。
-
-<p align="center">
-  <img src="docs/img/terminal-zh-Hant.png" alt="關鍵字標色的終端與 Snippets 面板" width="1000" />
-</p>
 
 ## 文件
 

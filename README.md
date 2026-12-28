@@ -75,6 +75,32 @@ Some connections need their own tools: `gcloud`; `aws` with the Session Manager 
 
 </details>
 
+## Screenshots
+
+**Command menu on Tab**: press Tab for subcommands, or for the pods and containers on that host, and choose with ↑↓. The corner shows which host and context answered.
+
+<p align="center">
+  <img src="docs/img/tab-en.png" alt="The Tab menu listing pods on a host" width="1000" />
+</p>
+
+**Two-pane files** (⌥⌘E): each side is your Mac or any SSH or gcloud host. Drag files across to copy them.
+
+<p align="center">
+  <img src="docs/img/files-en.png" alt="Files on the Mac and on a host side by side" width="1000" />
+</p>
+
+**Your own themes**: choose the colors with a live preview, or import iTerm2 color schemes.
+
+<p align="center">
+  <img src="docs/img/themes-en.png" alt="The theme list and the theme editor" width="1000" />
+</p>
+
+**Highlighting and snippets**: errors, warnings and addresses stand out, and common commands stay in the side panel.
+
+<p align="center">
+  <img src="docs/img/terminal-en.png" alt="Terminal with highlighted keywords and the snippets panel" width="1000" />
+</p>
+
 ## Language
 
 Bolt speaks English and Traditional Chinese. It follows the language of your Mac and uses English for all others. To choose one yourself, open Settings (⌘,) → General. The installer speaks English unless you pass `--lang zh-Hant`.
@@ -87,10 +113,6 @@ Bolt speaks English and Traditional Chinese. It follows the language of your Mac
 - Snippets, custom commands and scripts are plain text, so keep secrets out of them
 
 Read [SECURITY.md](SECURITY.md) for details, known limits and how to report a problem.
-
-<p align="center">
-  <img src="docs/img/terminal-en.png" alt="Terminal with highlighted keywords and the snippets panel" width="1000" />
-</p>
 
 ## Documentation
 
