@@ -11,6 +11,7 @@ fi
 python3 -c 'import ast,sys; [ast.parse(open(f, encoding="utf-8").read()) for f in sys.argv[1:]]' Resources/scripting/bolt.py scripts/*.py
 plutil -lint -s Resources/Info.plist Resources/*.lproj/*.strings
 python3 scripts/check_language.py
+python3 scripts/build_guide.py --check
 ./build.sh test
 ./build.sh
 codesign --verify --deep --strict build/Bolt.app

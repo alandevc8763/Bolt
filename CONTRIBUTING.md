@@ -34,7 +34,7 @@ docs/               user guide and images
 ## Guidelines
 
 - **Both languages.** Write interface text as `L("English", "繁體中文")`. `scripts/check_language.py` fails on Chinese text outside of it. Mark data that must stay as it is with `// not translated`.
-- **Update both guides** when behavior changes: `docs/GUIDE.md` and `docs/GUIDE_TW.md`.
+- **Update both guides** when behavior changes: `docs/GUIDE.md` and `docs/GUIDE_TW.md`. Then run `python3 scripts/build_guide.py` to update their web pages.
 - **Put logic in `Sources/Core`** and add a test for it.
 - **Never put secrets on a command line** or in a file. Use `SecretStore`.
 - **No real host names, addresses or accounts** in code, tests, images or issues.
