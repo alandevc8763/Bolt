@@ -47,6 +47,7 @@
           <li class="l2"><a href="#keychain">Keychain</a></li>
           <li class="l2"><a href="#known-hosts">Known Hosts</a></li>
           <li class="l2"><a href="#aws-ssm">AWS SSM</a></li>
+          <li class="l3"><a href="#files">Files</a></li>
           <li class="l2"><a href="#language-appearance-and-highlighting">Language, appearance and highlighting</a></li>
           <li class="l2"><a href="#file-transfer-sftp">File transfer (SFTP)</a></li>
           <li class="l2"><a href="#port-forwarding">Port forwarding</a></li>
@@ -219,9 +220,14 @@ sendLine(askPassword("Device password"));</code></pre>
 <li>Sessions start in <code>sh</code>. For bash, put <code>bash -l</code> in "Run After Login".</li>
 <li>Bolt tells you when credentials have expired. It never saves or renews them.</li>
 </ul>
-<p>SSM itself cannot transfer files. If the instance runs sshd and you have a key, add this to <code>~/.ssh/config</code> and enter <code>ssh ec2-user@i-…</code> in <kbd>⌘K</kbd>; the files panel then works:</p>
-<pre><code>Host i-* mi-*
-    ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile my-profile --region ap-northeast-1</code></pre>
+<h3 id="files"><a href="#files">Files</a></h3>
+<p>Click Files at the top right of an SSM terminal. The first time, Bolt asks how to log in:</p>
+<ul>
+<li><strong>User</strong>: an account on the instance, usually <code>ec2-user</code> on Amazon Linux and <code>ubuntu</code> on Ubuntu. It decides which files you can see, and may differ from the <code>ssm-user</code> of the terminal.</li>
+<li><strong>Temporary key</strong>: Bolt makes a key on this Mac, and each connection sends its public half through EC2 Instance Connect, which accepts it for 60 seconds. This needs the <code>ec2-instance-connect:SendSSHPublicKey</code> permission, and EC2 Instance Connect on the instance (normally included in Amazon Linux and Ubuntu).</li>
+<li><strong>Key file</strong>: for a key whose public half is already on the instance. Machines named <code>mi-…</code> only work this way.</li>
+</ul>
+<p>Files go through SSM's SSH channel (<code>AWS-StartSSHSession</code>). No port has to be opened, but the instance must run sshd. The login is saved with the host, and can be changed when editing it.</p>
 <h2 id="language-appearance-and-highlighting"><a href="#language-appearance-and-highlighting">Language, appearance and highlighting</a></h2>
 <p>Settings (<kbd>⌘,</kbd>) → General sets the language: same as the system, English or 繁體中文. It takes effect the next time Bolt opens. Everything else applies to open terminals at once.</p>
 <ul>
@@ -232,11 +238,11 @@ sendLine(askPassword("Device password"));</code></pre>
 </ul>
 <p>Highlighting only changes what you see, not what is copied, logged or read by scripts. Text that a program colored itself is left alone. A keyword split by a line wrap is not marked. Regular expressions that are too slow are paused and marked in Settings.</p>
 <h2 id="file-transfer-sftp"><a href="#file-transfer-sftp">File transfer (SFTP)</a></h2>
-<p><kbd>⌘⇧E</kbd> opens the panel. Click Connect to browse the current host.</p>
+<p>Click Files (<kbd>⌘⇧E</kbd>) at the top right of a terminal to open the files of its host beside it. Drag files in from Finder to upload them, and out to Finder to download them. Two Columns (<kbd>⌥⌘E</kbd>), at the bottom of the panel, puts this Mac and the host side by side.</p>
 <ul>
-<li>Works with SSH, gcloud (including IAP) and <code>~/.ssh/config</code> hosts, and with <code>ssh …</code> or <code>gcloud compute ssh …</code> commands you pasted, unless they contain shell syntax such as <code>|</code> or <code>$</code>, or <code>--command</code>.</li>
+<li>Works with SSH, gcloud (including IAP), AWS SSM and <code>~/.ssh/config</code> hosts, and with <code>ssh …</code> or <code>gcloud compute ssh …</code> commands you pasted, unless they contain shell syntax such as <code>|</code> or <code>$</code>, or <code>--command</code>.</li>
 <li><strong>Upload</strong> by dragging files or folders from Finder, or with Upload…. Bolt asks before replacing anything.</li>
-<li><strong>Download</strong> by double-clicking, or select and click Download, to the Downloads folder. Right-click to choose another place. Files on your Mac are never overwritten; copies are named <code>a 2.txt</code>.</li>
+<li><strong>Download</strong> by dragging files or folders to Finder or the desktop. Double-clicking, or selecting and clicking Download, saves to the Downloads folder. Right-click to choose another place. Files on your Mac are never overwritten; copies are named <code>a 2.txt</code>.</li>
 <li>Data goes to a <code>.bolt-part-…</code> file first and gets its real name when complete. When replacing a file that belongs to someone else, or in a folder you cannot write to, the file itself is written to keep its owner, so an interruption leaves it incomplete.</li>
 <li>Links to folders, named pipes and device files are skipped and listed.</li>
 <li>This is a separate SSH connection, so you may have to enter a one-time code again, or a password that is not in the keychain.</li>
@@ -244,7 +250,7 @@ sendLine(askPassword("Device password"));</code></pre>
 <li><strong>Resuming</strong>: after a dropped connection or a cancel, “Resume” reconnects and goes on where it stopped. The unfinished part is kept as <code>.bolt-part-…</code> and removed when you clear the transfer with ✕ or disconnect SFTP. Transfers cannot be resumed after quitting Bolt.</li>
 <li><strong>Editing</strong>: right-click → “Edit” opens the file in a text editor and uploads it on every save. If the file was changed on the server meanwhile, Bolt asks first. The limit is 20 MB per file; change the editor in “⋯” → “Choose Editor…”.</li>
 <li><strong>Copying to another host</strong>: right-click → “Copy to Another Host…”, then pick the host and folder. Files pass through this Mac without being stored, so the hosts need not reach each other.</li>
-<li><strong>Two columns</strong>: press <kbd>⌥⌘E</kbd>, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same. Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.</li>
+<li><strong>Two columns</strong>: press <kbd>⌥⌘E</kbd>, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Click the name above a side to change it: hosts are laid out like the Hosts page, with groups, tags and search, and the ones in use come first. Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same. Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.</li>
 <li><strong>SCP</strong>: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.</li>
 </ul>
 <h2 id="port-forwarding"><a href="#port-forwarding">Port forwarding</a></h2>

@@ -352,6 +352,36 @@ check(pasted("ssh -p 22 h reboot") == ["ssh"] + sf0 + ["-p", "22", "h", "reboot"
 check(["gcloud compute ssh vm --command=reboot", "gcloud compute instances delete vm", "ssh h | tee x", "ssh $H", "kubectl exec x", "gcloud compute instances delete ssh", ""].allSatisfy { pasted($0) == nil }, "sftp refuses other commands")
 check(sftpArgs { $0.kind = .telnet; $0.address = "h" } == nil, "no sftp over telnet")
 
+// Files over AWS SSM: ssh through the session.
+do {
+    var h = Host(name: "vm", kind: .aws); h.address = "i-0123"; h.region = "r-1"; h.profile = "team 100%"
+    check((try? Launch.sftp(h)) == nil && (try? Launch.commands(h)) == nil, "aws files need a user first")
+    h.user = "ec2-user"; h.remoteCommand = "bash -l"
+    let a = (try? Launch.sftp(h))?.args ?? [], proxy = a.first { $0.hasPrefix("ProxyCommand=") } ?? ""
+    check(a.suffix(3) == ["--", "ec2-user@i-0123", "sftp"] && a.contains("-s") && a.contains("HostKeyAlias=i-0123") && a.contains(TemporaryKey.path), "aws files: \(a)")
+    let line = proxy.dropFirst("ProxyCommand=".count).replacingOccurrences(of: "%%", with: "%"), words = (try? ShellWords.split(String(line))) ?? []
+    check(words.count == 3 && words.prefix(2) == ["/bin/sh", "-c"] && !proxy.replacingOccurrences(of: "%%", with: "").contains("%"), "aws proxy: \(proxy)")
+    let parts = (words.last ?? "").components(separatedBy: " </dev/null >/dev/null && exec ").map { (try? ShellWords.split($0)) ?? [] }
+    check(parts == [["aws", "ec2-instance-connect", "send-ssh-public-key", "--instance-id", "i-0123", "--instance-os-user", "ec2-user", "--ssh-public-key", "file://" + TemporaryKey.path + ".pub", "--region", "r-1", "--profile", "team 100%"],
+                    ["aws", "ssm", "start-session", "--target", "i-0123", "--region", "r-1", "--profile", "team 100%", "--document-name", "AWS-StartSSHSession", "--parameters", "portNumber=22"]], "aws proxy commands: \(parts)")
+    h.identityFile = "~/k"
+    let own = (try? Launch.sftp(h))?.args ?? []
+    check(own.contains(NSHomeDirectory() + "/k") && !own.joined().contains("send-ssh-public-key") && !own.contains(TemporaryKey.path), "aws files with a key file")
+    check((try? Launch.scp(h, upload: false, path: "/x"))?.args.last == "scp -r -f /x", "scp over aws")
+    h.address = "mi-1"; check((try? Launch.sftp(h)) != nil, "managed nodes with a key file"); h.identityFile = ""; check((try? Launch.sftp(h)) == nil, "managed nodes take no temporary key")
+    h.address = "i-1"; for u in ["-x", "a b", "a@b"] { h.user = u; check((try? Launch.sftp(h)) == nil, "aws user \(u)") }
+    h.user = "u"; h.awsArgs = "--document-name D"; check((try? Launch.sftp(h)) == nil, "aws files with a document")
+    let stale = NSTemporaryDirectory() + "/bolt-key-99999999", running = NSTemporaryDirectory() + "/bolt-key-1"
+    for d in [stale, running] { try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
+    try TemporaryKey.prepare()
+    check(!FileManager.default.fileExists(atPath: stale) && FileManager.default.fileExists(atPath: running), "keys of a crashed Bolt are removed")
+    try FileManager.default.removeItem(atPath: running)
+    let mode = try FileManager.default.attributesOfItem(atPath: (TemporaryKey.path as NSString).deletingLastPathComponent)[.posixPermissions] as? Int
+    check(SSHKey(path: TemporaryKey.path)?.isExposed == false && mode == 0o700, "temporary key is private")
+    TemporaryKey.remove(); check(!FileManager.default.fileExists(atPath: TemporaryKey.path), "temporary key is removed")
+} catch { check(false, "aws files: \(error)") }
+check(SFTPConnection.explain("Traceback (most recent call last):\n  File \"x.py\", line 1, in y\n    raise E(m)\nE: Error while connecting [4047: 'Failed to lookup instance'].\n", for: Host(name: "", kind: .ssh)).hasSuffix("\n\nE: Error while connecting [4047: 'Failed to lookup instance']."), "iap errors without the traceback")
+
 func scpArgs(_ path: String, upload: Bool = true, _ edit: (inout Host) -> Void) -> [String]? { var h = Host(name: "x", kind: .ssh); edit(&h); return (try? Launch.scp(h, upload: upload, path: path)).map { [$0.program] + $0.args } }
 let cf0 = Array(sf0.dropLast())
 check(scpArgs("~/a b") { $0.address = "h"; $0.sshArgs = "-v -o X=y" } == ["ssh"] + cf0 + ["-v", "-o", "X=y", "--", "h", "scp -r -d -t './a b'"], "scp over ssh")

@@ -14,6 +14,8 @@ struct FileTable: NSViewRepresentable {
     @Binding var selection: Set<Data>
     /// Changes when another folder is shown, which scrolls to the top.
     let place: String
+    /// One column with the details below each name, for the side panel.
+    var compact = false
     var open: (FileRow) -> Void
     var menu: ([FileRow]) -> [MenuEntry]
     var dragItem: (FileRow) -> NSPasteboardWriting?
@@ -40,13 +42,14 @@ struct FileTable: NSViewRepresentable {
             column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
             column.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: id == "name")
             if id == "size" { column.headerCell.alignment = .right }
-            table.addTableColumn(column)
+            if !compact || id == "name" { table.addTableColumn(column) }
         }
+        if compact { table.headerView = nil }
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.sortDescriptors = [NSSortDescriptor(key: "name", ascending: true)]
         table.allowsMultipleSelection = true
         table.style = .inset
-        table.rowHeight = 24
+        table.rowHeight = compact ? 40 : 24
         table.backgroundColor = .clear
         table.dataSource = c; table.delegate = c
         table.target = c; table.doubleAction = #selector(Coordinator.doubleClicked)
@@ -119,7 +122,7 @@ struct FileTable: NSViewRepresentable {
         func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             guard let column, shown.indices.contains(row) else { return nil }
             let r = shown[row], isName = column.identifier.rawValue == "name"
-            let cell = t.makeView(withIdentifier: column.identifier, owner: nil) as? NSTableCellView ?? Self.cell(column.identifier, icon: isName)
+            let cell = t.makeView(withIdentifier: column.identifier, owner: nil) as? NSTableCellView ?? Self.cell(column.identifier, icon: isName, detail: view.compact)
             let text = cell.textField!
             switch column.identifier.rawValue {
             case "name":
@@ -129,11 +132,14 @@ struct FileTable: NSViewRepresentable {
             case "size": text.stringValue = r.size.map { Int64(clamping: $0).formatted(.byteCount(style: .file)) } ?? ""
             default: text.stringValue = r.modified?.formatted(date: .numeric, time: .shortened) ?? ""
             }
+            if view.compact, let detail = cell.viewWithTag(1) as? NSTextField {
+                detail.stringValue = [r.size.map { Int64(clamping: $0).formatted(.byteCount(style: .file)) }, r.modified?.formatted(date: .numeric, time: .shortened), r.permissions.isEmpty ? nil : r.permissions].compactMap { $0 }.joined(separator: " · ")
+            }
             cell.toolTip = isName ? [r.name, r.permissions].filter { !$0.isEmpty }.joined(separator: "\n") : nil
             return cell
         }
 
-        private static func cell(_ id: NSUserInterfaceItemIdentifier, icon: Bool) -> NSTableCellView {
+        private static func cell(_ id: NSUserInterfaceItemIdentifier, icon: Bool, detail: Bool) -> NSTableCellView {
             let cell = NSTableCellView(), text = NSTextField(labelWithString: "")
             cell.identifier = id
             text.font = icon ? .systemFont(ofSize: 13) : .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
@@ -151,7 +157,17 @@ struct FileTable: NSViewRepresentable {
                 NSLayoutConstraint.activate([image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2), image.centerYAnchor.constraint(equalTo: cell.centerYAnchor), image.widthAnchor.constraint(equalToConstant: 18)])
                 lead = image.trailingAnchor; gap = 6
             }
-            NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: lead, constant: gap), text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2), text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+            NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: lead, constant: gap), text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2), text.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: detail ? -8 : 0)])
+            if detail {
+                let below = NSTextField(labelWithString: "")
+                below.tag = 1
+                below.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular); below.textColor = .secondaryLabelColor
+                below.lineBreakMode = .byTruncatingTail
+                below.translatesAutoresizingMaskIntoConstraints = false
+                below.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                cell.addSubview(below)
+                NSLayoutConstraint.activate([below.leadingAnchor.constraint(equalTo: text.leadingAnchor), below.trailingAnchor.constraint(equalTo: text.trailingAnchor), below.topAnchor.constraint(equalTo: text.bottomAnchor, constant: 1)])
+            }
             return cell
         }
 

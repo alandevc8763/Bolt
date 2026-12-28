@@ -126,7 +126,10 @@ struct Launch: Hashable {
     }
 
     /// The same connection, with a plain shell that reads commands from standard input.
-    static func commands(_ host: Host) throws -> Launch { try files(host, scp: CommandChannel.remoteCommand) }
+    static func commands(_ host: Host) throws -> Launch {
+        guard host.kind != .aws else { throw LaunchError(unsupported) }
+        return try files(host, scp: CommandChannel.remoteCommand)
+    }
 
     private static func files(_ host: Host, scp command: String?) throws -> Launch {
         // First, because ssh keeps the first value it sees. With -s in front, a remote command
@@ -144,6 +147,7 @@ struct Launch: Hashable {
         var launch: Launch
         switch host.kind {
         case .ssh, .gcloud: launch = try resolve(host, shell: "")
+        case .aws: launch = Launch(program: "ssh", args: try AWS.sshArguments(for: host))
         case .command:
             // A pasted "ssh …" or "gcloud compute ssh …", as long as it needs no shell.
             let line = host.command.trimmed
@@ -171,7 +175,7 @@ struct Launch: Hashable {
         return launch
     }
 
-    private static let unsupported = L("File transfer only works over SSH and gcloud connections", "檔案傳輸只支援 SSH 和 gcloud 連線")
+    private static let unsupported = L("File transfer only works over SSH, gcloud and AWS SSM connections", "檔案傳輸只支援 SSH、gcloud 和 AWS SSM 連線")
 
     /// Copy-pasteable form, shown in the editor as a live preview.
     var preview: String {

@@ -2,6 +2,14 @@ import Foundation
 
 /// Read-only discovery through the user's own gcloud login.
 enum GCloud {
+    /// What to do about an error of an IAP tunnel, when Bolt knows.
+    static func hint(for output: String) -> String? {
+        if output.contains("[4047:") { return L("Google Cloud could not find this VM. It may be stopped or deleted, or the project, zone or name is wrong.", "Google Cloud 找不到這台 VM。它可能已停止或刪除,或是專案、區域、名稱不對。") }
+        if output.contains("[4033:") { return L("Your account may not use IAP for this VM, or the VM does not exist.", "你的帳號沒有這台 VM 的 IAP 權限,或這台 VM 不存在。") }
+        if output.contains("[4003:") { return L("IAP could not reach this VM. Check that sshd is running and that the firewall allows 35.235.240.0/20.", "IAP 連不到這台 VM。請確認 sshd 正在執行,而且防火牆允許 35.235.240.0/20。") }
+        return nil
+    }
+
     struct Instance: Identifiable, Equatable {
         var name: String, zone: String, status: String, hasExternalIP: Bool
         var id: String { zone + "/" + name }

@@ -74,6 +74,13 @@ struct TabStrip: View {
             Spacer(minLength: 20)
             UpdateButton()
             if state.currentIndex != nil {
+                if let host = state.currentSession?.host, state.fileSide(host) != nil {
+                    let shown = state.showTools && state.toolsTab == .files
+                    Button { state.toggleFiles() } label: {
+                        Label(L("Files", "檔案"), systemImage: shown ? "folder.fill" : "folder").font(.callout.weight(.medium)).padding(.horizontal, 10).frame(height: 26)
+                            .foregroundStyle(shown ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary)).modifier(TabSurface(selected: true, tint: nil))
+                    }.help(L("Upload and download files on this host ⌘⇧E", "上傳、下載這台主機的檔案 ⌘⇧E"))
+                }
                 icon(L("Split Right ⌘D", "向右分割 ⌘D"), "rectangle.split.2x1") { state.split(vertical: true) }
                 if state.canSync {
                     icon(L("Type in All Panes ⌥⌘I", "同步輸入到所有窗格 ⌥⌘I"), "keyboard.badge.ellipsis") { state.toggleSync() }

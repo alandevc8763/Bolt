@@ -176,6 +176,10 @@ struct HostEditor: View {
             TextField(L("Region", "區域"), text: $host.region, prompt: Text(L("Default region of the profile", "profile 的預設區域")))
             TextField("Profile", text: $host.profile, prompt: Text("default"))
         }
+        Section {
+            TextField(L("User", "使用者"), text: $host.user, prompt: Text("ec2-user"))
+            TextField(L("Key File", "金鑰檔"), text: $host.identityFile, prompt: Text(L("Empty uses a temporary key", "留空就用臨時金鑰")))
+        } header: { Text(L("File Transfer", "檔案傳輸")) } footer: { Text(AWSFilesSetup.explanation).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
         Section(L("Advanced", "進階")) {
             TextField(L("Run After Login", "登入後執行"), text: $host.remoteCommand, prompt: Text("bash -l"))
             TextField(L("aws Options", "aws 參數"), text: $host.awsArgs, prompt: Text(L("Optional", "選填")))

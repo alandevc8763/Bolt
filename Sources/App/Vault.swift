@@ -175,7 +175,7 @@ private struct GroupDrop: ViewModifier {
     }
 }
 
-private struct Breadcrumb: View {
+struct Breadcrumb: View {
     let scope: GroupScope, root: String
     @Binding var path: String
     let done: () -> Void
@@ -435,7 +435,7 @@ private struct HostsPage: View {
         .contextMenu {
             Button(targets.count == 1 ? L("Connect", "連線") : L("Connect to \(targets.count) Hosts", "連線 \(targets.count) 台")) { targets.forEach { state.open($0.host) } }
             if targets.count == 1 {
-                if (try? Launch.sftp(v.host)) != nil { Button(L("Browse Files", "瀏覽檔案")) { state.openDualFiles(v.host) } }
+                if state.fileTarget(v.host) != nil || state.canSetUpFiles(v.host) { Button(L("Browse Files", "瀏覽檔案")) { state.openDualFiles(v.host) } }
                 if v.source == .saved {
                     Button(L("Edit…", "編輯…")) { state.editing = v.host }
                     Button(L("Duplicate…", "複製一份…")) { var c = v.host; c.id = UUID(); c.name = c.displayName + L(" copy", " 副本"); state.editing = c }

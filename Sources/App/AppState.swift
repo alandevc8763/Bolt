@@ -99,6 +99,8 @@ final class AppState: ObservableObject {
     @Published var editingScript: EditingScript?
     /// SFTP connections by command line, so all terminals on one host share one.
     @Published private(set) var browsers: [Launch: FileBrowser] = [:]
+    /// Logins for files on AWS hosts that are not saved, until Bolt quits.
+    @Published var awsLogins: [String: Host] = [:]
     /// The tab with two columns of files. What it shows is kept while it is closed.
     let dual = DualFiles()
     @Published var dualIsOpen = false
@@ -263,7 +265,7 @@ final class AppState: ObservableObject {
     // MARK: Files
 
     func openFiles() {
-        guard let host = currentSession?.host, let launch = try? Launch.sftp(host) else { return }
+        guard let (host, launch) = currentSession.flatMap({ fileTarget($0.host) }) else { return }
         openFiles(host, launch)
     }
 
@@ -294,11 +296,17 @@ final class AppState: ObservableObject {
     /// Ends connections whose terminals are all closed, once their transfers are done.
     func pruneBrowsers() {
         guard !browsers.isEmpty, copyRequest == nil else { return }
-        let used = Set(tabs.flatMap(\.root.sessions).compactMap { try? Launch.sftp($0.host) } + (dualIsOpen ? dual.launches : []))
+        let used = Set(tabs.flatMap(\.root.sessions).compactMap { fileTarget($0.host)?.launch } + (dualIsOpen ? dual.launches : []))
         for (launch, b) in browsers where !used.contains(launch) && !b.isTransferring && b.edits.isEmpty && !browsers.values.contains(where: { $0.canResume(to: b) }) { drop(b) }
     }
 
     // MARK: Forwards
+
+    /// Opens the files of the current terminal beside it, and connects right away.
+    func toggleFiles() {
+        toggleTools(.files)
+        if currentIndex != nil, showTools { openFiles() }
+    }
 
     func toggleTools(_ tab: ToolsTab) {
         if showsDual, tab == .files { return }

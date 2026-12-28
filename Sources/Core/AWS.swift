@@ -108,7 +108,7 @@ enum AWS {
         if has("ExpiredToken", "security token included in the request is expired", "Token has expired", "session has expired", "aws sso login") {
             return L("The AWS credentials have expired. Renew them (MFA or aws sso login) and connect again.", "AWS 憑證已過期。請重新取得憑證(MFA 或 aws sso login)後再連線。")
         }
-        if has("EOF when reading a line") { return L("This profile needs an MFA code. Open a terminal connection with it first, then try again.", "這個 profile 需要輸入 MFA 驗證碼。請先用它開啟一個終端連線,再試一次。") }
+        if has("EOF when reading a line", "invalid MFA one time pass code") { return L("This profile needs an MFA code. Open a terminal connection with it first, then try again.", "這個 profile 需要輸入 MFA 驗證碼。請先用它開啟一個終端連線,再試一次。") }
         if has("InvalidClientTokenId", "UnrecognizedClient", "Unable to locate credentials", "could not be found") { return L("This profile has no usable AWS credentials. Check your settings in ~/.aws.", "這個 profile 沒有可用的 AWS 憑證,請檢查 ~/.aws 的設定。") }
         if has("TargetNotConnected") { return L("This instance is not connected to Systems Manager. Check that it is running, and check the region and profile.", "這台執行個體沒有連上 Systems Manager。請確認它正在執行,並檢查區域和 profile。") }
         if has("AccessDenied") { return L("This profile is not allowed to do this.", "這個 profile 沒有權限執行這個操作。") }

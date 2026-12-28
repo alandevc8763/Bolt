@@ -30,8 +30,9 @@ enum SSHConfig {
             let value = line[cut...].drop { $0.isWhitespace || $0 == "=" }
             switch key {
             case "host":
+                // A path is never a host: it comes from a command pasted into the file by mistake.
                 let names = ((try? ShellWords.split(String(value))) ?? [])
-                    .filter { !$0.contains("*") && !$0.contains("?") && !$0.hasPrefix("!") && !$0.hasPrefix("-") }
+                    .filter { !$0.contains("*") && !$0.contains("?") && !$0.hasPrefix("!") && !$0.hasPrefix("-") && !$0.hasPrefix("/") }
                 current = names.map { out.append(Entry(alias: $0)); return out.count - 1 }
             case "match":
                 current = []

@@ -11,7 +11,8 @@ Please do not open a public issue. Use [Report a vulnerability](https://github.c
 - **The Tab menu** asks tools such as `kubectl` and `docker` for names when you press Tab, on SSH and gcloud hosts over a second connection with your login. It only runs their hidden `__complete` command and `kubectl config current-context`. Other programs are run only after you allow them and if they contain that command. Names with control characters are dropped and the rest is escaped before it is inserted. Turn it off in Settings → General.
 - **Passwords and key passphrases** are saved only if you choose to, in the macOS login keychain, and are not synced to iCloud. They are never put on a command line or in Bolt's own files.
 - **A saved password** is given to ssh only when it asks for the password of that user on that host, once per connection. Jump hosts and one-time codes are left to you.
-- **Private keys** stay where they are. Bolt reads their type and fingerprint and never copies them.
+- **Files on AWS SSM hosts** can use a temporary key, if you choose it. Bolt makes it in your private temporary folder, deletes it when it quits, and sends only the public half to the instance through `aws ec2-instance-connect`.
+- **Private keys** of yours stay where they are. Bolt reads their type and fingerprint and never copies them.
 - **Settings** are in `~/Library/Application Support/Bolt/`, readable only by you.
 
 ## Known limits

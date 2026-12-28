@@ -71,7 +71,7 @@ struct BoltApp: App {
                 Button("Snippets") { state.toggleTools(.snippets) }.keyboardShortcut("s", modifiers: [.command, .shift])
                 Button(L("Scripts", "腳本")) { state.toggleTools(.scripts) }.keyboardShortcut("j", modifiers: [.command, .shift])
                 Button(L("Forwarding", "轉發")) { state.toggleTools(.forwards) }.keyboardShortcut("f", modifiers: [.command, .shift])
-                Button(L("Files", "檔案")) { state.toggleTools(.files) }.keyboardShortcut("e", modifiers: [.command, .shift])
+                Button(L("Files", "檔案")) { state.toggleFiles() }.keyboardShortcut("e", modifiers: [.command, .shift])
                 Button(L("Files in Two Columns", "雙欄檔案")) { state.openDualFiles() }.keyboardShortcut("e", modifiers: [.command, .option])
                 Divider()
                 Button(L("Next Tab", "下一個分頁")) { state.cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.start()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { ConnectionTest.current?.cancel(); AppState.shared.closeAll() }
+    func applicationWillTerminate(_ notification: Notification) { ConnectionTest.current?.cancel(); AppState.shared.closeAll(); TemporaryKey.remove() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

@@ -85,13 +85,19 @@ final class SFTPConnection {
         }
     }
 
+    /// The useful part, with what to do about it when Bolt knows.
+    static func explain(_ text: String, for host: Host) -> String {
+        let reason = reason(text)
+        return (host.kind == .aws ? AWS.filesHint(for: text, host: host) : GCloud.hint(for: text)).map { $0 + "\n\n" + reason } ?? reason
+    }
+
     /// The useful part of what ssh and gcloud printed.
     static func reason(_ text: String, otherwise fallback: String = L("The SFTP connection was lost", "SFTP 連線已中斷")) -> String {
         // gcloud's own advice would push out what ssh said.
         let text = text.components(separatedBy: "\nRecommendation: To check for possible causes")[0]
         if text.contains("subsystem request failed") { return L("SFTP is not enabled on this server", "這台伺服器沒有開啟 SFTP") }
         let noise = ["exited with return code", "NumPy", "numpy", "increase the performance of the tunnel", "Connection closed by UNKNOWN"]
-        let lines = text.components(separatedBy: .newlines).map(\.trimmed).filter { l in !l.isEmpty && !noise.contains { l.contains($0) } }
+        let lines = text.components(separatedBy: .newlines).map(\.trimmed).filter { l in !l.isEmpty && !noise.contains { l.contains($0) } && !["Traceback (", "File \"", "raise "].contains { l.hasPrefix($0) } }
         return lines.isEmpty ? fallback : lines.suffix(3).joined(separator: "\n")
     }
 }

@@ -356,7 +356,7 @@ struct CopySheet: View {
     @State private var target: Launch?
 
     var body: some View {
-        let hosts = candidates
+        let hosts = state.fileHosts
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Copy \(FileBrowser.title(request.items.map(\.name)).trimmed) to Another Host", "把\(FileBrowser.title(request.items.map(\.name)))複製到其他主機")).font(.headline).lineLimit(2)
             Text(L("From “\(request.browser.host.shortName)”. The files pass through this Mac without being stored on it.", "來源是「\(request.browser.host.shortName)」。檔案會經過這台 Mac,但不會存在上面。")).font(.callout).foregroundStyle(.secondary)
@@ -376,12 +376,6 @@ struct CopySheet: View {
                 CopyButton(request: request, destination: target.flatMap { state.browsers[$0] }) { dismiss() }
             }
         }.padding(18).frame(width: 460)
-    }
-
-    private var candidates: [(launch: Launch, host: Host)] {
-        var seen = Set<Launch>()
-        return (state.browsers.values.map(\.host).sorted { $0.displayName < $1.displayName } + state.vaultHosts.map(\.host))
-            .compactMap { h in (try? Launch.sftp(h)).map { ($0, h) } }.filter { seen.insert($0.0).inserted }
     }
 
     private struct CopyButton: View {

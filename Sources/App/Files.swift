@@ -43,6 +43,7 @@ final class FileBrowser: ObservableObject {
     private var connection: SFTPConnection?
     private var startError: String?
     private var closed = false
+    private var endings: [UUID: (Error?) -> Void] = [:]
     private var loadID = 0
     private var timer: Timer?
     private var question: NSWindow?
@@ -100,11 +101,13 @@ final class FileBrowser: ObservableObject {
     func makeConnection(_ launch: Launch, _ env: [String: String], onEnd: @escaping (String?) -> Void) throws -> SFTPConnection {
         guard let program = ShellEnvironment.find(launch.program, in: env) else { throw LaunchError(L("Could not find \(launch.program). Check that it runs in a terminal.", "找不到 \(launch.program),請確認終端機裡可以執行它。")) }
         guard let helper = Bundle.main.url(forAuxiliaryExecutable: Launch.helper) else { throw LaunchError(L("The app is incomplete. Reinstall or rebuild Bolt.", "App 不完整,請重新建置 Bolt")) }
+        if host.kind == .aws, AWS.usesTemporaryKey(host) { try TemporaryKey.prepare() }
+        let host = host
         let broker = SecretBroker.make(for: host, launch: launch, environment: env)
         return try SFTPConnection(launch, program: program, helper: helper, environment: env, ask: { [weak self] q in
             if case .secret(let prompt) = q, let known = broker?.answer(prompt) { return known }
             return self?.ask(q)
-        }, onEnd: onEnd)
+        }, explain: { SFTPConnection.explain($0, for: host) }, onEnd: onEnd)
     }
 
     func disconnect() {
@@ -195,6 +198,18 @@ final class FileBrowser: ObservableObject {
         run(title: Self.label(items.map(\.name)), kind: .download) { try $0.download(items, to: folder) }
     }
 
+    /// For a drag to Finder, which waits until it is told that the file is there.
+    func download(_ item: RemoteEntry, promisedIn folder: URL, then done: @escaping (Error?) -> Void) {
+        guard client != nil else { done(SFTPError.disconnected()); return }
+        let t = add(Transfer(title: Self.label([item.name]), kind: .download))
+        endings[t.id] = done
+        start(t) { try $0.download([item], to: folder) }
+    }
+
+    func dragItem(_ r: FileRow) -> NSPasteboardWriting? {
+        entries.first { Data($0.path.bytes) == r.id }.map { RemoteFilePromise($0, in: self) }
+    }
+
     /// Into the folder being shown, or the given one.
     func upload(_ files: [URL], to folder: RemotePath? = nil) {
         guard !files.isEmpty else { return }
@@ -274,6 +289,12 @@ final class FileBrowser: ObservableObject {
     }
 
     func finish(_ t: Transfer, _ result: Result<[URL], Error>) {
+        if let done = endings.removeValue(forKey: t.id) {
+            switch result {
+            case .success(let urls): done(urls.isEmpty ? LaunchError(t.progress.snapshot.failures.first ?? L("Nothing was downloaded", "沒有下載任何檔案")) : nil)
+            case .failure(let e): done(e is CancellationError ? CocoaError(.userCancelled) : e)
+            }
+        }
         if let i = transfers.firstIndex(where: { $0.id == t.id }) {
             let s = t.progress.snapshot
             transfers[i].snapshot = s
@@ -362,7 +383,7 @@ struct FilesPanel: View {
 
     var body: some View {
         if let host = state.currentSession?.host {
-            if let launch = try? Launch.sftp(host) {
+            if let (host, launch) = state.fileTarget(host) {
                 if let browser = state.browsers[launch] {
                     FileList(browser: browser).id(ObjectIdentifier(browser))
                 } else {
@@ -373,20 +394,21 @@ struct FilesPanel: View {
                         Button(L("Connect", "連線")) { state.openFiles() }.buttonStyle(PrimaryButton())
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else { PanelEmpty(symbol: "folder", text: L("File transfer only works over\nSSH and gcloud connections.", "檔案傳輸只支援\nSSH 和 gcloud 連線。") + (host.kind == .aws ? L("\n\nFor AWS hosts, use SSH over SSM\nas described in the README.", "\n\nAWS 主機要改用 SSH over SSM,\n做法寫在 README。") : "") + "") }
-        } else { PanelEmpty(symbol: "folder", text: L("Open an SSH or\ngcloud connection first.", "先開啟一個 SSH 或\ngcloud 連線。")) }
+            } else if state.canSetUpFiles(host) {
+                AWSFilesSetup(host: state.fileHost(host))
+            } else { PanelEmpty(symbol: "folder", text: L("File transfer only works over\nSSH, gcloud and AWS SSM.", "檔案傳輸只支援\nSSH、gcloud 和 AWS SSM。")) }
+        } else { PanelEmpty(symbol: "folder", text: L("Open a connection first.", "先開啟一個連線。")) }
     }
 }
 
 private struct FileList: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var browser: FileBrowser
-    @State private var selection = Set<RemotePath>()
-    @State private var dropping = false
+    @State private var selection = Set<Data>()
     @AppStorage("showHiddenFiles") private var showHidden = false
 
     private var visible: [RemoteEntry] { showHidden ? browser.entries : browser.entries.filter { !$0.name.hasPrefix(".") } }
-    private var selected: [RemoteEntry] { visible.filter { selection.contains($0.path) } }
+    private var selected: [RemoteEntry] { visible.filter { selection.contains(Data($0.path.bytes)) } }
 
     @State private var showsSCP = false
     @State private var permissions: PermissionRequest?
@@ -403,6 +425,7 @@ private struct FileList: View {
             header
             list
             BrowserActivity(browser: browser)
+            hint
             footer
         } else {
             BrowserStatus(browser: browser, showsSCP: $showsSCP)
@@ -436,63 +459,56 @@ private struct FileList: View {
     }
 
     private var list: some View {
-        List(visible, selection: $selection) { e in
-            HStack(spacing: 8) {
-                Image(systemName: e.attributes.isDirectory ? "folder.fill" : e.attributes.isRegular ? "doc" : "questionmark.square.dashed")
-                    .foregroundStyle(e.attributes.isDirectory ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        Text(e.name).lineLimit(1).truncationMode(.middle)
-                        if e.isLink { Image(systemName: "arrow.turn.up.right").font(.caption2).foregroundStyle(.secondary) }
-                    }
-                    Text(detail(e)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }.padding(.vertical, 2).help(e.name).listRowSeparator(.hidden)
-        }
-        .listStyle(.inset)
-        .contextMenu(forSelectionType: RemotePath.self) { paths in
-            let items = visible.filter { paths.contains($0.path) }
-            if items.count == 1, items[0].attributes.isDirectory { Button(L("Open", "打開")) { browser.go(items[0].path) } }
-            if !items.isEmpty {
-                Button(L("Download", "下載")) { download(items) }
-                Button(L("Download To…", "下載到…")) { chooseFolder { browser.download(items, to: $0) } }
-                Button(L("Copy to Another Host…", "複製到其他主機…")) { state.copyRequest = CopyRequest(browser: browser, items: items) }
-                Divider()
-                if items.count == 1 {
-                    if items[0].attributes.isRegular { Button(L("Edit", "編輯")) { browser.edit(items[0]) } }
-                    Button(L("Rename…", "重新命名…")) { browser.rename(items[0]) }
-                }
-                Button(L("Permissions…", "權限…")) { permissions = PermissionRequest(items: items) }
-                Button(L("Copy Path", "拷貝路徑")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(items.map(\.path.display).joined(separator: "\n"), forType: .string)
-                }
-                Divider()
-                Button(L("Delete…", "刪除…"), role: .destructive) { browser.confirmDelete(items) }
-            } else {
-                Button(L("New Folder…", "新增資料夾…")) { browser.newFolder() }
-                Button(L("Upload…", "上傳…"), action: chooseUpload) }
-        } primaryAction: { paths in
-            let items = visible.filter { paths.contains($0.path) }
-            if items.count == 1, items[0].attributes.isDirectory { browser.go(items[0].path) } else { download(items) }
-        }
+        FileTable(rows: visible.map(FileRow.init), selection: $selection, place: browser.path.display, compact: true, open: { r in
+            if r.isFolder { browser.go(RemotePath(bytes: Array(r.id))) } else { download(entries([r])) }
+        }, menu: { menu(entries($0)) }, dragItem: browser.dragItem, accepts: { $0.draggingPasteboard.types?.contains(.fileURL) == true }, drop: { info, folder in
+            let files = (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+            browser.upload(files, to: folder.map { RemotePath(bytes: Array($0.id)) })
+            return !files.isEmpty
+        })
         .overlay {
             if visible.isEmpty, !browser.isLoading {
                 Text(browser.entries.isEmpty ? L("Empty folder", "空資料夾") : L("Only hidden files", "只有隱藏檔")).foregroundStyle(.secondary).allowsHitTesting(false)
             }
-            if dropping { RoundedRectangle(cornerRadius: 6).stroke(.tint, lineWidth: 2).padding(2).allowsHitTesting(false) }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            browser.upload(files)
-            return !files.isEmpty
-        } isTargeted: { dropping = $0 }
     }
 
-    private func detail(_ e: RemoteEntry) -> String {
-        let date = e.attributes.modified?.formatted(date: .numeric, time: .shortened)
-        let size = e.attributes.isDirectory ? nil : e.attributes.size.map { Int64(clamping: $0).formatted(.byteCount(style: .file)) }
-        return [size, date, e.attributes.permissions.isEmpty ? nil : e.attributes.permissions].compactMap { $0 }.joined(separator: " · ")
+    private func entries(_ rows: [FileRow]) -> [RemoteEntry] {
+        let ids = Set(rows.map(\.id))
+        return visible.filter { ids.contains(Data($0.path.bytes)) }
+    }
+
+    private func menu(_ items: [RemoteEntry]) -> [MenuEntry] {
+        guard let first = items.first else {
+            return [MenuEntry(title: L("New Folder…", "新增資料夾…")) { browser.newFolder() }, MenuEntry(title: L("Upload…", "上傳…"), action: chooseUpload)]
+        }
+        var out: [MenuEntry] = []
+        if items.count == 1, first.attributes.isDirectory { out.append(MenuEntry(title: L("Open", "打開")) { browser.go(first.path) }) }
+        out.append(MenuEntry(title: L("Download", "下載")) { download(items) })
+        out.append(MenuEntry(title: L("Download To…", "下載到…")) { chooseFolder { browser.download(items, to: $0) } })
+        out.append(MenuEntry(title: L("Copy to Another Host…", "複製到其他主機…")) { state.copyRequest = CopyRequest(browser: browser, items: items) })
+        out.append(.separator)
+        if items.count == 1 {
+            if first.attributes.isRegular { out.append(MenuEntry(title: L("Edit", "編輯")) { browser.edit(first) }) }
+            out.append(MenuEntry(title: L("Rename…", "重新命名…")) { browser.rename(first) })
+        }
+        out.append(MenuEntry(title: L("Permissions…", "權限…")) { permissions = PermissionRequest(items: items) })
+        out.append(MenuEntry(title: L("Copy Path", "拷貝路徑")) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(items.map(\.path.display).joined(separator: "\n"), forType: .string)
+        })
+        return out + [.separator, MenuEntry(title: L("Delete…", "刪除…")) { browser.confirmDelete(items) }]
+    }
+
+    /// What dragging does, and the way to the larger view: neither can be guessed from a list.
+    private var hint: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "hand.draw").accessibilityHidden(true)
+            Text(L("Drag in to upload, out to download", "拖進來上傳,拖出去下載")).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            Button { state.openDualFiles(browser.host) } label: { Label(L("Two Columns", "雙欄"), systemImage: "rectangle.split.2x1") }
+                .buttonStyle(LinkButton()).fixedSize().help(L("This Mac and the host side by side ⌥⌘E", "Mac 和主機左右並排 ⌥⌘E"))
+        }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.top, 8)
     }
 
     private var footer: some View {
@@ -527,13 +543,19 @@ struct BrowserStatus: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var browser: FileBrowser
     @Binding var showsSCP: Bool
+    @State private var changesLogin = false
 
     var body: some View {
+        if changesLogin, case .ended = browser.state { AWSFilesSetup(host: browser.host) } else { status }
+    }
+
+    private var status: some View {
         VStack(spacing: 12) {
             if case .ended(let reason) = browser.state {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 Text(reason).multilineTextAlignment(.center).textSelection(.enabled)
                 HStack { Button(L("Close", "關閉")) { state.closeFiles(browser) }.buttonStyle(QuietButton()); Button(L("Reconnect", "重新連線")) { browser.connect() }.buttonStyle(PrimaryButton()) }
+                if browser.host.kind == .aws { Button(L("Change Login…", "變更登入方式…")) { changesLogin = true }.buttonStyle(LinkButton()) }
                 Button(L("Use SCP Instead…", "改用 SCP…")) { showsSCP = true }.buttonStyle(LinkButton())
             } else {
                 ProgressView()
@@ -672,5 +694,8 @@ private struct TransferRow: View {
 
 extension Host {
     /// Pasted commands have no name of their own and can be long.
-    var shortName: String { displayName.count > 50 ? displayName.prefix(24) + "…" + displayName.suffix(24) : displayName }
+    var shortName: String {
+        let name = kind == .command && self.name.isEmpty ? Host.saved(from: command).displayName : displayName
+        return name.count > 50 ? name.prefix(24) + "…" + name.suffix(24) : name
+    }
 }

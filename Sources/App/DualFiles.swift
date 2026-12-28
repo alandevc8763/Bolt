@@ -78,10 +78,11 @@ extension FileBrowser: Identifiable {}
 /// What the two columns show.
 final class DualFiles: ObservableObject {
     enum Side: Equatable {
-        case none, mac, host(Host, Launch)
+        /// `setup` is an AWS host that still needs a login for files.
+        case none, mac, host(Host, Launch), setup(Host)
         var launch: Launch? { if case .host(_, let l) = self { return l }; return nil }
         static func == (a: Side, b: Side) -> Bool {
-            switch (a, b) { case (.none, .none), (.mac, .mac): return true; case (.host(_, let x), .host(_, let y)): return x == y; default: return false }
+            switch (a, b) { case (.none, .none), (.mac, .mac): return true; case (.host(_, let x), .host(_, let y)): return x == y; case (.setup(let x), .setup(let y)): return x.id == y.id; default: return false }
         }
     }
     static let dragType = NSPasteboard.PasteboardType("local.bolt.remote-file")
@@ -104,7 +105,7 @@ extension AppState {
 
     /// Shows the tab, with `host` or the host of the current terminal on the right.
     func openDualFiles(_ host: Host? = nil) {
-        if let h = host ?? currentSession?.host, let launch = try? Launch.sftp(h), !dual.launches.contains(launch) { choose(.host(h, launch), at: 1) }
+        if let side = (host ?? currentSession?.host).flatMap(fileSide), !dual.sides.contains(side) { choose(side, at: 1) }
         dualIsOpen = true
         selectedTab = Self.dualTab
         for case .host(let h, let l) in dual.sides { openFiles(h, l) }
@@ -124,13 +125,6 @@ extension AppState {
         dual.set(side, at: i)
         if case .host(let h, let l) = side { openFiles(h, l) }
         pruneBrowsers()
-    }
-
-    /// Connected hosts first. Hosts without SFTP are left out.
-    var fileHosts: [(launch: Launch, host: Host)] {
-        var seen = Set<Launch>()
-        return (browsers.values.map(\.host).sorted { $0.displayName < $1.displayName } + vaultHosts.map(\.host))
-            .compactMap { h in (try? Launch.sftp(h)).map { ($0, h) } }.filter { seen.insert($0.0).inserted }
     }
 
     /// Sends rows of one column to the other one: into `folder`, or the folder shown there.
@@ -196,12 +190,22 @@ private struct FileColumn: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var dual: DualFiles
     let index: Int
+    @State private var choosing = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack { place; Spacer(minLength: 0) }.padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
+            if choosing { PlacePicker(current: dual.sides[index], cancel: { choosing = false }) { choosing = false; state.choose($0, at: index) } } else { files }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Opened for another host from elsewhere.
+        .onChange(of: dual.sides[index]) { choosing = false }
+    }
+
+    @ViewBuilder private var files: some View {
             switch dual.sides[index] {
-            case .none: PanelEmpty(symbol: "folder", text: L("Choose a host above\nto see its files.", "從上方選擇主機,\n瀏覽它的檔案。"))
+            case .none: PlacePicker(current: .none) { state.choose($0, at: index) }
+            case .setup(let host): AWSFilesSetup(host: host).id(host.id)
             case .mac: LocalColumn(local: dual.local, index: index)
             case .host(let host, let launch):
                 if let b = state.browsers[launch] { RemoteColumn(browser: b, index: index).id(ObjectIdentifier(b)) }
@@ -212,31 +216,19 @@ private struct FileColumn: View {
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var place: some View {
-        let hosts = state.fileHosts
-        return Menu {
-            Button { state.choose(.mac, at: index) } label: { Label(L("This Mac", "我的 Mac"), systemImage: "laptopcomputer") }
-            Divider()
-            ForEach(hosts, id: \.launch) { h in
-                Button { state.choose(.host(h.host, h.launch), at: index) } label: {
-                    Label(h.host.shortName + (state.browsers[h.launch] != nil ? L(" (connected)", "(已連線)") : ""), systemImage: h.host.kind.symbol)
-                }
-            }
-            if hosts.isEmpty { Text(L("No SSH or gcloud hosts yet", "還沒有 SSH 或 gcloud 主機")) }
-        } label: {
+        Button { choosing.toggle() } label: {
             HStack(spacing: 7) {
                 switch dual.sides[index] {
                 case .none: Text(L("Choose a Host…", "選擇主機…"))
                 case .mac: Image(systemName: "laptopcomputer"); Text(L("This Mac", "我的 Mac")).fontWeight(.medium)
-                case .host(let h, _): Image(systemName: h.kind.symbol).foregroundStyle(h.kind.color); Text(h.shortName).fontWeight(.medium).lineLimit(1)
+                case .host(let h, _), .setup(let h): Image(systemName: h.kind.symbol).foregroundStyle(h.kind.color); Text(h.shortName).fontWeight(.medium).lineLimit(1)
                 }
                 Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
             }
-        }.menuStyle(.button).buttonStyle(QuietButton()).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+        }.buttonStyle(QuietButton())
             .accessibilityLabel(index == 0 ? L("Left column", "左欄") : L("Right column", "右欄"))
     }
 }
@@ -277,7 +269,7 @@ private struct ColumnFooter: View {
 
     private var count: some View {
         let size = selected.compactMap(\.size).reduce(0, +)
-        return Text(selected.isEmpty ? L("\(plural(rows.count, "item"))", "\(rows.count) 個項目")
+        return Text(selected.isEmpty ? L("\(plural(rows.count, "item"))", "\(rows.count) 個項目") + (dual.sides[1 - index] == .mac || dual.sides[1 - index].launch != nil ? L(" · drag to the other side to transfer", " · 拖到另一欄就會傳輸") : "")
             : L("\(selected.count) of \(rows.count) selected", "已選 \(selected.count) / \(rows.count)") + (size > 0 ? " · " + Int64(clamping: size).formatted(.byteCount(style: .file)) : ""))
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
@@ -290,7 +282,7 @@ private struct ColumnFooter: View {
                 Text(title)
                 if index == 0 { Image(systemName: "arrow.right") }
             }
-        }.buttonStyle(QuietButton()).disabled(selected.isEmpty || to == .none).help(L("Send the selected items to the other column", "把選取的項目傳到另一欄"))
+        }.buttonStyle(QuietButton()).disabled(selected.isEmpty || (to != .mac && to.launch == nil)).help(L("Send the selected items to the other column", "把選取的項目傳到另一欄"))
     }
 }
 
@@ -368,11 +360,7 @@ private struct RemoteColumn: View {
         }
         FileTable(rows: rows, selection: $selection, place: browser.path.display, open: { r in
             if r.isFolder { browser.go(RemotePath(bytes: Array(r.id))) } else if !state.transfer([r], from: index) { NSSound.beep() }
-        }, menu: menu, dragItem: { r in
-            let item = NSPasteboardItem()
-            item.setData(r.id, forType: DualFiles.dragType)
-            return item
-        }, accepts: { info in
+        }, menu: menu, dragItem: browser.dragItem, accepts: { info in
             let types = info.draggingPasteboard.types ?? []
             return types.contains(DualFiles.dragType) || types.contains(.fileURL)
         }, drop: { info, folder in state.drop(info, on: index, into: folder) })
@@ -389,7 +377,7 @@ private struct RemoteColumn: View {
         var out: [MenuEntry] = []
         if items.count == 1, first.attributes.isDirectory { out.append(MenuEntry(title: L("Open", "打開")) { browser.go(first.path) }) }
         switch state.dual.sides[1 - index] {
-        case .none: break
+        case .none, .setup: break
         case .mac: out.append(MenuEntry(title: L("Download", "下載")) { state.transfer(rows, from: index) })
         case .host(let h, _): out.append(MenuEntry(title: L("Copy to “\(h.shortName)”", "複製到「\(h.shortName)」")) { state.transfer(rows, from: index) })
         }

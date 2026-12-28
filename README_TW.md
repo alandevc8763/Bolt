@@ -64,7 +64,7 @@ git clone https://github.com/alandevc8763/Bolt.git && cd Bolt && ./build.sh
 指定版本,或安裝到其他資料夾:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.8.0
+curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- 0.9.0
 curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --prefix "$HOME/Applications"
 ```
 
