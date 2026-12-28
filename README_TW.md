@@ -82,10 +82,10 @@ curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh |
   <img src="docs/img/tab-zh-Hant.png" alt="Tab 選單列出主機上的 Pod" width="1000" />
 </p>
 
-**雙欄檔案**(⌥⌘E):兩欄各自選你的 Mac 或任一台 SSH、gcloud 主機,把檔案拖過去就能傳。
+**雙欄檔案與終端**(⌥⌘E):兩欄各自選你的 Mac 或任一台 SSH、gcloud、AWS SSM 主機,把檔案拖過去就能傳。下方是同一台主機的終端,可以調整高度或收合。
 
 <p align="center">
-  <img src="docs/img/files-zh-Hant.png" alt="並排的 Mac 與遠端主機檔案" width="1000" />
+  <img src="docs/img/files-zh-Hant.png" alt="並排的 Mac 與遠端主機檔案,下方是主機的終端" width="1000" />
 </p>
 
 **自訂配色**:自己調整顏色,或匯入 iTerm2 配色檔,編輯時有即時預覽。

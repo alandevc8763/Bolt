@@ -83,10 +83,10 @@ Some connections need their own tools: `gcloud`; `aws` with the Session Manager 
   <img src="docs/img/tab-en.png" alt="The Tab menu listing pods on a host" width="1000" />
 </p>
 
-**Two-pane files** (⌥⌘E): each side is your Mac or any SSH or gcloud host. Drag files across to copy them.
+**Two-pane files with a terminal** (⌥⌘E): each side is your Mac or any SSH, gcloud or AWS SSM host. Drag files across to copy them. Below is a terminal on the same host, which you can resize or fold away.
 
 <p align="center">
-  <img src="docs/img/files-en.png" alt="Files on the Mac and on a host side by side" width="1000" />
+  <img src="docs/img/files-en.png" alt="Files on the Mac and on a host side by side, with a terminal on the host below" width="1000" />
 </p>
 
 **Your own themes**: choose the colors with a live preview, or import iTerm2 color schemes.
