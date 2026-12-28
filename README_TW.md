@@ -2,7 +2,7 @@
   <img src="docs/img/icon.png" alt="" width="128" />
   <h1>Bolt</h1>
   <p><b>原生 macOS 終端機與連線管理工具,直接執行你自己的 ssh、gcloud 和 aws 指令。</b></p>
-  <p><a href="README.md">English</a> · 繁體中文</p>
+  <p><a href="README.md">English</a> · 繁體中文 · <a href="https://alandevc8763.github.io/Bolt/zh-Hant/">網站</a></p>
   <a href="https://github.com/alandevc8763/Bolt/stargazers"><img src="https://img.shields.io/github/stars/alandevc8763/Bolt?style=flat-square" alt="Stars"></a>
   <a href="https://github.com/alandevc8763/Bolt/releases"><img src="https://img.shields.io/github/v/release/alandevc8763/Bolt?label=version&style=flat-square" alt="Version"></a>
   <a href="https://github.com/alandevc8763/Bolt/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/alandevc8763/Bolt/check.yml?branch=main&style=flat-square&label=check" alt="Check"></a>

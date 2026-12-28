@@ -2,7 +2,7 @@
   <img src="docs/img/icon.png" alt="" width="128" />
   <h1>Bolt</h1>
   <p><b>A native macOS terminal and connection manager that runs your own ssh, gcloud and aws commands.</b></p>
-  <p>English · <a href="README_TW.md">繁體中文</a></p>
+  <p>English · <a href="README_TW.md">繁體中文</a> · <a href="https://alandevc8763.github.io/Bolt/">Website</a></p>
   <a href="https://github.com/alandevc8763/Bolt/stargazers"><img src="https://img.shields.io/github/stars/alandevc8763/Bolt?style=flat-square" alt="Stars"></a>
   <a href="https://github.com/alandevc8763/Bolt/releases"><img src="https://img.shields.io/github/v/release/alandevc8763/Bolt?label=version&style=flat-square" alt="Version"></a>
   <a href="https://github.com/alandevc8763/Bolt/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/alandevc8763/Bolt/check.yml?branch=main&style=flat-square&label=check" alt="Check"></a>

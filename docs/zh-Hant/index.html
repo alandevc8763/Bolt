@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolt：直接執行 ssh、gcloud 和 aws 的 macOS 終端機</title>
+  <meta name="description" content="原生 macOS 終端機與連線管理工具，直接執行你自己的 ssh、gcloud 和 aws 指令。免費、開放原始碼。">
+  <link rel="canonical" href="https://alandevc8763.github.io/Bolt/zh-Hant/">
+  <link rel="alternate" hreflang="en" href="https://alandevc8763.github.io/Bolt/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://alandevc8763.github.io/Bolt/zh-Hant/">
+  <link rel="icon" href="../img/icon.png">
+  <link rel="stylesheet" href="../site.css">
+  <meta name="theme-color" content="#0e1014">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bolt：直接執行 ssh、gcloud 和 aws 的 macOS 終端機">
+  <meta property="og:description" content="原生 macOS 終端機與連線管理工具，直接執行你自己的 ssh、gcloud 和 aws 指令。免費、開放原始碼。">
+  <meta property="og:url" content="https://alandevc8763.github.io/Bolt/zh-Hant/">
+  <meta property="og:image" content="https://alandevc8763.github.io/Bolt/img/vault-zh-Hant.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="name" href="./"><img src="../img/icon.png" width="34" height="34" alt="">Bolt</a>
+      <a class="wide" href="https://github.com/alandevc8763/Bolt/blob/main/docs/GUIDE_TW.md">使用說明</a>
+      <a href="https://github.com/alandevc8763/Bolt">GitHub</a>
+      <a href="../" lang="en" data-language="en">English</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <h1>貼上指令，<br>存成主機</h1>
+        <p>Bolt 是原生 macOS 終端機，直接執行你自己的 ssh、gcloud 和 aws。貼上指令就會填好欄位，測試連線後存起來，下次點兩下就能連。</p>
+        <div class="actions">
+          <a class="button main" href="#install">安裝 Bolt</a>
+          <a class="button" href="https://github.com/alandevc8763/Bolt">查看原始碼</a>
+        </div>
+        <p class="small">免費，MIT 授權。需要 macOS 14 以上。</p>
+      </div>
+      <ul class="turns" aria-label="指令與存成的主機">
+        <li>
+          <code>gcloud compute ssh my-vm --zone asia-east1-b --tunnel-through-iap --project my-project</code>
+          <div class="host" style="--c: var(--gcloud)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.3 4.3 0 0 1-.4-8.6 5.8 5.8 0 0 1 11 1.3A3.7 3.7 0 0 1 17.300 18.500Z"/></svg></i><div><b>my-vm</b><span>my-project · asia-east1-b</span></div><em>gcloud，經 IAP</em></div>
+        </li>
+        <li>
+          <code>aws ssm start-session --target i-0123456789abcdef0 --region us-east-1</code>
+          <div class="host" style="--c: var(--aws)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.3 4.3 0 0 1-.4-8.6 5.8 5.8 0 0 1 11 1.3A3.7 3.7 0 0 1 17.300 18.500Z"/></svg></i><div><b>i-0123456789abcdef0</b><span>us-east-1</span></div><em>AWS SSM</em></div>
+        </li>
+        <li>
+          <code>ssh ops@web-1.example.com</code>
+          <div class="host" style="--c: var(--ssh)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M6.5 8h.01M6.5 16h.01"/></svg></i><div><b>web-1.example.com</b><span>ops</span></div><em>SSH</em></div>
+        </li>
+      </ul>
+    </div>
+
+    <section class="first">
+      <div class="wrap"><img class="shot" src="../img/vault-zh-Hant.png" width="1800" height="1129" alt="依群組與標籤整理的主機"></div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <div class="lead">
+          <h2>按 Tab，列出那台主機上的 Pod</h2>
+          <p>Bolt 會向 kubectl 或 docker 查詢名稱，本機、SSH 和 gcloud 主機都能用，並顯示是哪台主機、哪個 context 回答的。git、Kafka 工具和 systemctl 等指令也能列出子指令。遠端不用安裝任何東西。</p>
+        </div>
+        <img src="../img/tab-zh-Hant.png" width="1800" height="934" alt="Tab 選單列出主機上的 Pod" loading=lazy>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="lead">
+          <h2>在 Mac 和主機之間搬檔案</h2>
+          <p>在兩欄之間拖曳，或直接從一台主機拖到另一台。經過 IAP 也能傳，斷線可以續傳，遠端檔案能用你的編輯器直接修改。</p>
+        </div>
+        <img src="../img/files-zh-Hant.png" width="1800" height="763" alt="並排的 Mac 與遠端主機檔案" loading=lazy>
+      </div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <h2>日常會用到的都有</h2>
+        <div class="list">
+        <div><h3>沿用你的 SSH config</h3><p>自動列出 <code>~/.ssh/config</code> 的主機，ProxyCommand、Match 和 agent 照常運作。</p></div>
+        <div><h3>斷線自動重連</h3><p>SSH、gcloud、SSM 終端和 port forwarding 在斷線或電腦喚醒後會自動接回。</p></div>
+        <div><h3>群組、標籤與顏色</h3><p>群組可以分層，標籤可以篩選，還能替正式環境標上顏色，避免看錯。</p></div>
+        <div><h3>工作區與同步輸入</h3><p>一次打開整組分頁和分割畫面，也能同時在所有窗格輸入。</p></div>
+        <div><h3>片段與腳本</h3><p>常用指令隨手可用；Python、Shell、JavaScript 腳本能等待輸出再回應。</p></div>
+        <div><h3>老設備也能連</h3><p>支援 Telnet、序列埠，安裝 c3270 後也能連 TN3270。</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="lead">
+          <h2>換成你喜歡的樣子</h2>
+          <p>內建八種佈景，也能匯入 iTerm2 配色檔，或邊看預覽邊調整每個顏色。</p>
+        </div>
+        <img src="../img/themes-zh-Hant.png" width="1800" height="897" alt="佈景清單與佈景編輯器" loading=lazy>
+      </div>
+    </section>
+
+    <section class="alt" id="install">
+      <div class="wrap">
+        <h2>安裝</h2>
+        <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash -s -- --lang zh-Hant</code><button type="button" data-done="已複製">複製</button></div>
+        <ul class="notes">
+          <li>會把最新版裝到「應用程式」，不會使用 sudo。之後有新版時，Bolt 會自己提示。</li>
+          <li>也可以<a href="https://github.com/alandevc8763/Bolt/releases/latest">下載 zip</a>。Bolt 沒有經過 Apple 公證，第一次開啟會被 macOS 擋下，請到「系統設定 → 隱私權與安全性」按「強制打開」。</li>
+          <li>下載檔支援 Apple Silicon。Intel Mac 請<a href="https://github.com/alandevc8763/Bolt/blob/main/README_TW.md#快速開始">自行建置</a>。</li>
+          <li>沒有帳號、同步或遙測。Bolt 每天會向 GitHub 查一次新版，可以關閉。你儲存的密碼只放在 macOS 鑰匙圈。</li>
+          <li>AWS SSM、序列埠和 TN3270 目前只用模擬設備測過，歡迎<a href="https://github.com/alandevc8763/Bolt/issues">回報實際使用的結果</a>。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Bolt</span>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/docs/GUIDE_TW.md">使用說明</a>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/SECURITY.md">安全性</a>
+      <a href="https://github.com/alandevc8763/Bolt/releases">版本紀錄</a>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/LICENSE">MIT 授權</a>
+    </div>
+  </footer>
+  <script src="../site.js"></script>
+</body>
+</html>

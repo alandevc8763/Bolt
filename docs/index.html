@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolt: a macOS terminal for ssh, gcloud and aws</title>
+  <meta name="description" content="A native macOS terminal and connection manager that runs your own ssh, gcloud and aws commands. Free and open source.">
+  <script>
+    // Like the app: Traditional Chinese if the system uses it, unless a language was chosen here.
+    try {
+      const chosen = localStorage.getItem("bolt-language");
+      if (chosen === "zh-Hant" || (!chosen && /^zh-(Hant|TW|HK|MO)/i.test(navigator.language))) location.replace("zh-Hant/" + location.hash);
+    } catch {}
+  </script>
+  <link rel="canonical" href="https://alandevc8763.github.io/Bolt/">
+  <link rel="alternate" hreflang="en" href="https://alandevc8763.github.io/Bolt/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://alandevc8763.github.io/Bolt/zh-Hant/">
+  <link rel="icon" href="img/icon.png">
+  <link rel="stylesheet" href="site.css">
+  <meta name="theme-color" content="#0e1014">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bolt: a macOS terminal for ssh, gcloud and aws">
+  <meta property="og:description" content="A native macOS terminal and connection manager that runs your own ssh, gcloud and aws commands. Free and open source.">
+  <meta property="og:url" content="https://alandevc8763.github.io/Bolt/">
+  <meta property="og:image" content="https://alandevc8763.github.io/Bolt/img/vault-en.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="name" href="./"><img src="img/icon.png" width="34" height="34" alt="">Bolt</a>
+      <a class="wide" href="https://github.com/alandevc8763/Bolt/blob/main/docs/GUIDE.md">Guide</a>
+      <a href="https://github.com/alandevc8763/Bolt">GitHub</a>
+      <a href="zh-Hant/" lang="zh-Hant" data-language="zh-Hant">繁體中文</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <h1>Paste the command. Keep the host.</h1>
+        <p>Bolt is a native macOS terminal that runs your own ssh, gcloud and aws. It reads a pasted command, fills in the fields, tests the connection and saves it for next time.</p>
+        <div class="actions">
+          <a class="button main" href="#install">Install Bolt</a>
+          <a class="button" href="https://github.com/alandevc8763/Bolt">View the source</a>
+        </div>
+        <p class="small">Free, MIT license. macOS 14 or newer.</p>
+      </div>
+      <ul class="turns" aria-label="Commands and the hosts they become">
+        <li>
+          <code>gcloud compute ssh my-vm --zone asia-east1-b --tunnel-through-iap --project my-project</code>
+          <div class="host" style="--c: var(--gcloud)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.3 4.3 0 0 1-.4-8.6 5.8 5.8 0 0 1 11 1.3A3.7 3.7 0 0 1 17.300 18.500Z"/></svg></i><div><b>my-vm</b><span>my-project · asia-east1-b</span></div><em>gcloud, through IAP</em></div>
+        </li>
+        <li>
+          <code>aws ssm start-session --target i-0123456789abcdef0 --region us-east-1</code>
+          <div class="host" style="--c: var(--aws)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.3 4.3 0 0 1-.4-8.6 5.8 5.8 0 0 1 11 1.3A3.7 3.7 0 0 1 17.300 18.500Z"/></svg></i><div><b>i-0123456789abcdef0</b><span>us-east-1</span></div><em>AWS SSM</em></div>
+        </li>
+        <li>
+          <code>ssh ops@web-1.example.com</code>
+          <div class="host" style="--c: var(--ssh)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M6.5 8h.01M6.5 16h.01"/></svg></i><div><b>web-1.example.com</b><span>ops</span></div><em>SSH</em></div>
+        </li>
+      </ul>
+    </div>
+
+    <section class="first">
+      <div class="wrap"><img class="shot" src="img/vault-en.png" width="1800" height="1129" alt="Hosts in groups, with tags"></div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <div class="lead">
+          <h2>Press Tab to see the pods on that host</h2>
+          <p>Bolt asks kubectl or docker for the names, on your Mac or over SSH and gcloud, and shows which host and context answered. Subcommands of git, Kafka tools, systemctl and others are listed too. Nothing is installed on the server.</p>
+        </div>
+        <img src="img/tab-en.png" width="1800" height="934" alt="The Tab menu listing pods on a host" loading=lazy>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="lead">
+          <h2>Move files between your Mac and any host</h2>
+          <p>Drag files across two columns, or from one host to another. Transfers work through IAP, resume after a drop, and remote files open in your editor.</p>
+        </div>
+        <img src="img/files-en.png" width="1800" height="763" alt="Files on the Mac and on a host side by side" loading=lazy>
+      </div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <h2>For the rest of the day</h2>
+        <div class="list">
+        <div><h3>Your SSH config, unchanged</h3><p>Hosts in <code>~/.ssh/config</code> appear by themselves. ProxyCommand, Match and agents keep working.</p></div>
+        <div><h3>Reconnects by itself</h3><p>SSH, gcloud and SSM terminals and port forwards come back after a drop or after sleep.</p></div>
+        <div><h3>Groups, tags and colors</h3><p>Nest groups, filter by tag, and color production so you notice it.</p></div>
+        <div><h3>Workspaces and synced typing</h3><p>Open a whole set of tabs and splits at once, and type in every pane together.</p></div>
+        <div><h3>Snippets and scripts</h3><p>Keep common commands at hand. Python, shell or JavaScript scripts can wait for output and reply.</p></div>
+        <div><h3>Older equipment too</h3><p>Telnet, serial ports, and TN3270 with c3270 installed.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="lead">
+          <h2>Make it look like yours</h2>
+          <p>Use one of eight themes, import an iTerm2 color scheme, or choose every color with a live preview.</p>
+        </div>
+        <img src="img/themes-en.png" width="1800" height="897" alt="The theme list and the theme editor" loading=lazy>
+      </div>
+    </section>
+
+    <section class="alt" id="install">
+      <div class="wrap">
+        <h2>Install</h2>
+        <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/alandevc8763/Bolt/main/install.sh | bash</code><button type="button" data-done="Copied">Copy</button></div>
+        <ul class="notes">
+          <li>It installs the latest release in Applications and never uses sudo. Bolt then offers new versions itself.</li>
+          <li>You can also <a href="https://github.com/alandevc8763/Bolt/releases/latest">download the zip</a>. Bolt is not notarized by Apple, so macOS blocks the first launch: open System Settings → Privacy &amp; Security and click Open Anyway.</li>
+          <li>Downloads are for Apple Silicon. On an Intel Mac, <a href="https://github.com/alandevc8763/Bolt#quick-start">build it from source</a>.</li>
+          <li>There is no account, sync or telemetry. Once a day Bolt asks GitHub for a new version, which you can turn off. Passwords you save stay in the macOS keychain.</li>
+          <li>AWS SSM, serial ports and TN3270 have only been tested against simulated devices so far. <a href="https://github.com/alandevc8763/Bolt/issues">Reports from real ones</a> are welcome.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Bolt</span>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/docs/GUIDE.md">Guide</a>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/alandevc8763/Bolt/releases">Releases</a>
+      <a href="https://github.com/alandevc8763/Bolt/blob/main/LICENSE">MIT License</a>
+    </div>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>
