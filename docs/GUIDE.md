@@ -43,6 +43,7 @@ You can also start a connection from the command line: `open -n -a /Applications
 | ⌘⇧L | Start or stop recording |
 | ⌘⇧S / ⌘⇧J / ⌘⇧F / ⌘⇧E | Snippets / scripts / forwarding / files panel |
 | ⌥⌘E | Files in two columns |
+| ⌃` | Show or hide the terminal below the two columns |
 | ⌘, | Settings (language, theme, font, highlighting) |
 | ⌘⇧H | Turn keyword highlighting on or off |
 | ⌘⇧K | Back to the vault |
@@ -227,6 +228,7 @@ Click Files (⌘⇧E) at the top right of a terminal to open the files of its ho
 - **Two columns**: press ⌥⌘E, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Click the name above a side to change it: hosts are laid out like the Hosts page, with groups, tags and search, and the ones in use come first.
   Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same.
   Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.
+- **Terminal below**: under the two columns is a terminal on the host in the right column, or in the left one if only that is a host. A terminal that is already open moves there, and its programs keep running; otherwise one opens once the files are connected. With a host on each side, choose between them in the title bar. Drag the top edge of the bar to resize it, click its title to fold it away, or click the button on the right to show the terminal on its own. With the cursor in the terminal, ⌘W closes only the terminal.
 - **SCP**: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.
 
 ## Port forwarding

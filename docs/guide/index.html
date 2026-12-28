@@ -99,6 +99,7 @@
 <tr><td><kbd>⌘⇧L</kbd></td><td>Start or stop recording</td></tr>
 <tr><td><kbd>⌘⇧S</kbd> / <kbd>⌘⇧J</kbd> / <kbd>⌘⇧F</kbd> / <kbd>⌘⇧E</kbd></td><td>Snippets / scripts / forwarding / files panel</td></tr>
 <tr><td><kbd>⌥⌘E</kbd></td><td>Files in two columns</td></tr>
+<tr><td>⌃`</td><td>Show or hide the terminal below the two columns</td></tr>
 <tr><td><kbd>⌘,</kbd></td><td>Settings (language, theme, font, highlighting)</td></tr>
 <tr><td><kbd>⌘⇧H</kbd></td><td>Turn keyword highlighting on or off</td></tr>
 <tr><td><kbd>⌘⇧K</kbd></td><td>Back to the vault</td></tr>
@@ -251,6 +252,7 @@ sendLine(askPassword("Device password"));</code></pre>
 <li><strong>Editing</strong>: right-click → “Edit” opens the file in a text editor and uploads it on every save. If the file was changed on the server meanwhile, Bolt asks first. The limit is 20 MB per file; change the editor in “⋯” → “Choose Editor…”.</li>
 <li><strong>Copying to another host</strong>: right-click → “Copy to Another Host…”, then pick the host and folder. Files pass through this Mac without being stored, so the hosts need not reach each other.</li>
 <li><strong>Two columns</strong>: press <kbd>⌥⌘E</kbd>, or right-click a host → “Browse Files”, for a Files tab with two lists side by side. Each side shows this Mac or a host. Click the name above a side to change it: hosts are laid out like the Hosts page, with groups, tags and search, and the ones in use come first. Drag files to the other side to upload, download or copy between hosts; drop them on a folder to put them inside. Double-clicking a file, or the button below the list, does the same. Click a column title to sort by name, size or date. Hosts also accept files dragged from Finder. Closing the tab does not stop running transfers.</li>
+<li><strong>Terminal below</strong>: under the two columns is a terminal on the host in the right column, or in the left one if only that is a host. A terminal that is already open moves there, and its programs keep running; otherwise one opens once the files are connected. With a host on each side, choose between them in the title bar. Drag the top edge of the bar to resize it, click its title to fold it away, or click the button on the right to show the terminal on its own. With the cursor in the terminal, <kbd>⌘W</kbd> closes only the terminal.</li>
 <li><strong>SCP</strong>: if the server has no SFTP, click “Use SCP Instead…” and enter the remote path. SCP cannot browse or resume, and uploads replace files with the same name.</li>
 </ul>
 <h2 id="port-forwarding"><a href="#port-forwarding">Port forwarding</a></h2>

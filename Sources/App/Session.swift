@@ -403,6 +403,8 @@ final class BoltTerminalView: LocalProcessTerminalView {
     /// The user sent something since the process started.
     var hasTyped = false
     var onFocus: (() -> Void)?
+    /// Where it was put last, because it can move between a tab and the space below the files.
+    weak var container: NSView?
     /// Text to watch for in the output; reported once.
     var marker: String?
     var onMarker: (() -> Void)?

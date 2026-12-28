@@ -105,18 +105,25 @@ extension AppState {
 
     /// Shows the tab, with `host` or the host of the current terminal on the right.
     func openDualFiles(_ host: Host? = nil) {
-        if let side = (host ?? currentSession?.host).flatMap(fileSide), !dual.sides.contains(side) { choose(side, at: 1) }
+        let terminal = showsDual ? nil : currentIndex.map { tabs[$0] }, wasOpen = dualIsOpen
         dualIsOpen = true
+        if let side = (host ?? terminal?.focusedSession?.host).flatMap(fileSide) {
+            if host == nil || host?.id == terminal?.focusedSession?.host.id { dualTerminalTab = terminal?.id }
+            if let at = dual.sides.firstIndex(of: side) { if at != dualTerminalSide { dualTerminalChoice = at; attachDualTerminal() } } else { choose(side, at: 1) }
+        }
         selectedTab = Self.dualTab
         for case .host(let h, let l) in dual.sides { openFiles(h, l) }
         dual.local.refresh()
+        if !wasOpen { attachDualTerminal() }
+        if terminal != nil { focusTerminal() }
     }
 
     /// Transfers go on; they are listed again when the tab is opened.
     func closeDualFiles() {
+        let terminal = currentIndex.map { tabs[$0].id }
         dualIsOpen = false
         dual.local.stop()
-        if selectedTab == Self.dualTab { selectedTab = tabs.last?.id }
+        if selectedTab == Self.dualTab { selectedTab = terminal ?? tabs.last?.id }
         pruneBrowsers()
         focusTerminal()
     }
@@ -125,6 +132,8 @@ extension AppState {
         dual.set(side, at: i)
         if case .host(let h, let l) = side { openFiles(h, l) }
         pruneBrowsers()
+        if i == 1 { dualTerminalChoice = 1 }
+        attachDualTerminal()
     }
 
     /// Sends rows of one column to the other one: into `folder`, or the folder shown there.
@@ -175,6 +184,15 @@ struct DualFilesView: View {
     @ObservedObject var dual: DualFiles
 
     var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                columns.frame(maxHeight: .infinity)
+                if let host = state.dualTerminalHost { DualTerminal(dual: dual, host: host, total: g.size.height) }
+            }
+        }
+    }
+
+    private var columns: some View {
         VStack(spacing: 0) {
             SplitPane(vertical: true, ratio: dual.ratio) { dual.ratio = Workspace.ratio($0) }
                 first: { FileColumn(dual: dual, index: 0) } second: { FileColumn(dual: dual, index: 1) }

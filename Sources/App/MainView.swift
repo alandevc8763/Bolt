@@ -10,7 +10,9 @@ struct MainView: View {
         VStack(spacing: 0) {
             TabStrip()
             Divider()
-            if let i = state.currentIndex {
+            if state.showsDual {
+                DualFilesView(dual: state.dual)
+            } else if let i = state.currentIndex {
                 if state.tabs[i].syncInput { SyncBar(count: state.tabs[i].root.sessions.filter(\.isLive).count) }
                 HStack(spacing: 0) {
                     PaneView(pane: state.tabs[i].root, focused: state.tabs[i].focused, multiple: state.tabs[i].root.sessions.count > 1, sync: state.tabs[i].syncInput)
@@ -20,8 +22,6 @@ struct MainView: View {
                         ToolsPanel().scrollContentBackground(.hidden).background(Style.panel).frame(width: max(270, toolsWidth))
                     }
                 }
-            } else if state.showsDual {
-                DualFilesView(dual: state.dual)
             } else {
                 VaultView()
             }
@@ -73,7 +73,7 @@ struct TabStrip: View {
             icon(L("Quick Connect ⌘K", "快速連線 ⌘K"), "plus") { state.showPalette = true }
             Spacer(minLength: 20)
             UpdateButton()
-            if state.currentIndex != nil {
+            if state.currentIndex != nil, !state.showsDual {
                 if let host = state.currentSession?.host, state.fileSide(host) != nil {
                     let shown = state.showTools && state.toolsTab == .files
                     Button { state.toggleFiles() } label: {
@@ -116,7 +116,7 @@ struct TabSurface: ViewModifier {
 }
 
 /// Typing into several machines at once must be impossible to overlook.
-private struct SyncBar: View {
+struct SyncBar: View {
     @EnvironmentObject var state: AppState
     let count: Int
     var body: some View {
@@ -271,12 +271,14 @@ struct TerminalHost: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
+        view.container = container
         attach(to: container)
         return container
     }
 
     func updateNSView(_ container: NSView, context: Context) {
-        if view.superview !== container { attach(to: container) }
+        // The place it just left may be updated once more, and must not take it back.
+        if view.superview !== container, view.container == nil || view.container === container { attach(to: container) }
     }
 
     private func attach(to container: NSView) {

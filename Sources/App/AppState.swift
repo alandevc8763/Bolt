@@ -105,6 +105,11 @@ final class AppState: ObservableObject {
     let dual = DualFiles()
     @Published var dualIsOpen = false
     static let dualTab = UUID()
+    /// The terminal below the columns: whether it is unfolded, its tab, its column, and whether to open one by itself.
+    @AppStorage("dualTerminal") var dualTerminalShown = true
+    @Published var dualTerminalTab: UUID?
+    @Published var dualTerminalChoice = 1
+    @Published var dualTerminalWanted = false
     @Published private(set) var customThemes: [TerminalTheme] = [] { didSet { TerminalTheme.custom = customThemes } }
     /// Off by default: output can contain secrets.
     @AppStorage("recordNewSessions") var recordNewSessions = false
@@ -305,7 +310,7 @@ final class AppState: ObservableObject {
     /// Opens the files of the current terminal beside it, and connects right away.
     func toggleFiles() {
         toggleTools(.files)
-        if currentIndex != nil, showTools { openFiles() }
+        if !showsDual, currentIndex != nil, showTools { openFiles() }
     }
 
     func toggleTools(_ tab: ToolsTab) {
@@ -572,7 +577,8 @@ final class AppState: ObservableObject {
 
     // MARK: Tabs and panes
 
-    var currentIndex: Int? { tabs.firstIndex { $0.id == selectedTab } }
+    /// The tab whose terminal is on screen, also below the two columns of files.
+    var currentIndex: Int? { showsDual ? (dualTerminalShown ? dualTerminalIndex : nil) : tabs.firstIndex { $0.id == selectedTab } }
     var currentSession: Session? { currentIndex.flatMap { tabs[$0].focusedSession } }
     var liveCount: Int { allSessions.filter(\.isLive).count + browsers.values.filter { $0.isTransferring || !$0.edits.isEmpty }.count }
     private var allSessions: [Session] { tabs.flatMap(\.root.sessions) + tunnels.values }
@@ -608,6 +614,14 @@ final class AppState: ObservableObject {
         selectTab(index)
     }
 
+    func focus(_ session: UUID, inTab i: Int) { tabs[i].focused = session }
+
+    func appendInBackground(_ host: Host) -> UUID {
+        let s = makeSession(host), tab = Tab(root: .leaf(s), focused: s.id)
+        tabs.append(tab)
+        return tab.id
+    }
+
     func resize(_ split: UUID, to ratio: Double) {
         guard let i = currentIndex else { return }
         tabs[i].root = tabs[i].root.resizing(split, to: ratio)
@@ -636,7 +650,7 @@ final class AppState: ObservableObject {
         if shownTunnel != nil { shownTunnel = nil; return }
         guard key?.sheetParent == nil else { return }
         if let key, let main = NSApp.boltWindow, key !== main { key.performClose(nil); return } // Settings
-        if showsDual { closeDualFiles(); return }
+        if showsDual, !(key?.firstResponder is BoltTerminalView) { closeDualFiles(); return }
         guard let s = currentSession else {
             // In the vault, ⌘W must not take the open connections down with the window.
             if tabs.isEmpty { key?.performClose(nil) } else { NSSound.beep() }
@@ -672,6 +686,7 @@ final class AppState: ObservableObject {
     private func removeTab(at i: Int) {
         let wasSelected = tabs[i].id == selectedTab
         tabs.remove(at: i)
+        dualTerminalWanted = false // closed on purpose
         if wasSelected { selectedTab = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].id }
     }
 
@@ -682,7 +697,7 @@ final class AppState: ObservableObject {
     }
 
     func cycleTab(_ delta: Int) {
-        guard let i = currentIndex else { selectTab(delta > 0 ? 0 : tabs.count - 1); return }
+        guard !showsDual, let i = currentIndex else { selectTab(delta > 0 ? 0 : tabs.count - 1); return }
         selectTab((i + delta + tabs.count) % tabs.count)
     }
 
@@ -694,12 +709,13 @@ final class AppState: ObservableObject {
         focusTerminal()
     }
 
-    func focusTerminal() {
-        // After SwiftUI has put the view into the window.
+    func focusTerminal(tries: Int = 8) {
+        // After SwiftUI has put the view into the window, which can take a moment.
         DispatchQueue.main.async {
             DispatchQueue.main.async {
-                guard !self.showPalette, let v = self.currentSession?.view, let w = v.window else { return }
-                w.makeFirstResponder(v)
+                guard !self.showPalette, let v = self.currentSession?.view else { return }
+                if let w = v.window { w.makeFirstResponder(v) }
+                else if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.focusTerminal(tries: tries - 1) } }
             }
         }
     }
