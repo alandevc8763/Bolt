@@ -169,7 +169,8 @@ struct Launch: Hashable {
                 throw LaunchError(unsupported)
             }
             guard allowsCommand || sshOperands(ssh).isEmpty else { throw LaunchError(unsupported) }
-            launch.args = own + ["--"] + flags + ssh + tail
+            let options: [String] = own + ["--"] + flags
+            launch.args = options + ssh + tail
         default: throw LaunchError(unsupported)
         }
         return launch
